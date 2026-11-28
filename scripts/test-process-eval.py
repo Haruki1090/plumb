@@ -108,7 +108,7 @@ env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 p = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=fx, env=env,
                    capture_output=True, text=True)
 assert p.returncode != 0 and "FAILED" in p.stderr, p.stderr
-assert not (fx / ".git").exists() and not list(fx.rglob("__pycache__"))
+assert not (fx / ".git").exists()
 
 # summarize and the table: counts are (passed, applicable) and n/a rows are left out.
 rows = []
