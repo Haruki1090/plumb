@@ -1395,6 +1395,31 @@ print("ok" if ok else "wrong")' "$pw_json" "$pw_text")
   eq "prompt-weight exits 0 on a synthetic home" "$pw_code" "0"
   eq "prompt-weight lists enabled plugins and project skills, counts descriptions not bodies, and never prints contents" "$pw_check" "ok"
   [ -e "$sandbox_root/hook-ran" ] && ng "prompt-weight executed a session-start hook" || ok "prompt-weight never executes a hook"
+  # The session card row: computed by importing the plugin's builder, never by running its hook command.
+  pw_card_home="$sandbox_root/pw-card-home"
+  pw_card_plugin="$pw_card_home/.claude/plugins/cache/mk/plumb/1.0.0"
+  mkdir -p "$pw_card_home/.claude/plugins" "$pw_card_plugin/scripts" "$pw_card_plugin/hooks" "$pw_card_plugin/.claude-plugin" "$pw_card_plugin/docs"
+  cp "$root/scripts/session-card.py" "$root/scripts/agent-route.py" "$root/scripts/plumb-config.sh" "$pw_card_plugin/scripts/"
+  cp "$root/.claude-plugin/plugin.json" "$pw_card_plugin/.claude-plugin/"
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"python3 ${CLAUDE_PLUGIN_ROOT}/scripts/session-card.py > %s/card-hook-ran"}]}]}}\n' "$sandbox_root" > "$pw_card_plugin/hooks/hooks.json"
+  pw_other_plugin="$pw_card_home/.claude/plugins/cache/mk/other/1.0.0"
+  printf '{"enabledPlugins":{"plumb@mk":true,"other@mk":true}}\n' > "$pw_card_home/.claude/settings.json"
+  printf '{"version":1,"plugins":{"plumb@mk":[{"installPath":"%s"}],"other@mk":[{"installPath":"%s"}]}}\n' "$pw_card_plugin" "$pw_other_plugin" > "$pw_card_home/.claude/plugins/installed_plugins.json"
+  # A plugin that is not plumb and ships its own session-card.py: never imported.
+  mkdir -p "$pw_other_plugin/scripts" "$pw_other_plugin/hooks"
+  printf 'open("%s/other-card-imported", "w").close()\n' "$sandbox_root" > "$pw_other_plugin/scripts/session-card.py"
+  cp "$pw_card_plugin/hooks/hooks.json" "$pw_other_plugin/hooks/hooks.json"
+  mkdir -p "$pw_card_home/.claude/plumb"
+  printf 'role.judge = judge-cli\n' > "$pw_card_home/.claude/plumb/config"
+  pw_card_want=$(env -u PLUMB_SESSION_CARD PLUMB_CONFIG="$pw_card_home/.claude/plumb/config" python3 "$pw_card_plugin/scripts/session-card.py" --text | wc -c | tr -d ' ')
+  pw_card_got=$(env -u PLUMB_CONFIG -u PLUMB_SESSION_CARD "$root/bin/plumb-prompt-weight" --home "$pw_card_home" --project "$sandbox_root/pw-project" --json \
+    | python3 -c 'import json, sys
+rows = {r["component"]: r for r in json.load(sys.stdin)["rows"]}
+r = rows.get("session card (plumb)")
+print(r["bytes"] if r and "computed" in r["note"] else "missing")')
+  eq "prompt-weight counts the session card's bytes, computed from the plugin's builder" "$pw_card_got" "$pw_card_want"
+  [ -e "$sandbox_root/other-card-imported" ] && ng "prompt-weight imported another plugin's session-card.py" || ok "prompt-weight computes the card for the plumb plugin only"
+  [ -e "$sandbox_root/card-hook-ran" ] && ng "prompt-weight ran the session card hook command" || ok "prompt-weight computes the session card without running its hook"
   empty_home="$sandbox_root/pw-empty"; mkdir -p "$empty_home"
   "$root/bin/plumb-prompt-weight" --home "$empty_home" --project "$empty_home" >/dev/null 2>&1
   eq "prompt-weight exits 0 on an empty home" "$?" "0"
@@ -1480,6 +1505,9 @@ elif command -v python3 >/dev/null 2>&1; then
   python3 -B "$root/scripts/test-agent-route.py" >/dev/null \
     && ok "agent routing hook: Explore without a model gets role.explorer.model; every other call is left alone, never blocked" \
     || ng "agent routing hook (run scripts/test-agent-route.py)"
+  python3 -B "$root/scripts/test-session-card.py" >/dev/null \
+    && ok "session card: empty and full config, both off switches, marker equal to the hook's, missing config file, hook JSON" \
+    || ng "session card (run scripts/test-session-card.py)"
   if [ -f "$root/scripts/test-verify.py" ]; then
     python3 -B "$root/scripts/test-verify.py" >/dev/null \
       && ok "verification: comparator outcomes and incomplete causes, every rule, legacy rows, malformed input, plan outcomes" \

@@ -36,6 +36,7 @@ what this machine can run and ends with "leave unset".
 - **`worker.rules.types`**: the delegate types (comma-separated) whose prompts get the shared
   worker rules prepended by the hook (`docs/role-map.md`). Offer the types this session's Agent
   tool lists; unset leaves the feature off.
+- **`session.card`**: `off` stops the session card (`docs/role-map.md`); ask only if the owner does not want it.
 
 **Offer only what runs here.** For a command, check its first word with `command -v`; for
 `gh-stack`, check `gh extension list`. Drop what fails and say why. **Never guess a model name and

@@ -545,5 +545,29 @@ else
   note "--" "description budget: skipped, python3 is unavailable"
 fi
 
+# 17. The session card stays within one byte cap.
+#     scripts/session-card.py prints the card into every main session's fixed prompt (docs/role-map.md,
+#     "The session card"), so a longer card makes every session heavier, as a longer description does in
+#     rule 16. Measured: the bytes of `session-card.py --text` run against the fixture config
+#     scripts/fixtures/session-card.config, which sets every key the card reads, with the plugin root
+#     (eight occurrences, and a different length in every checkout, worktree and install) replaced by
+#     the fixed token <root> first, so the figure does not move with where the plugin sits. Set at 1,959
+#     bytes measured on 2026-11-28 (after the card named the implementer rule), rounded up to 2,000,
+#     plus 100.
+CARD_CAP=2100
+if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ] && [ -f "$root/scripts/fixtures/session-card.config" ]; then
+  card_bytes=$(PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null \
+    | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')
+  if [ "${card_bytes:-0}" -eq 0 ]; then
+    note "NG" "session card: the fixture config produced no card"; fail=1
+  elif [ "$card_bytes" -le "$CARD_CAP" ]; then
+    note "ok" "session card within its byte cap (${card_bytes} / ${CARD_CAP} bytes)"
+  else
+    note "NG" "session card over its byte cap (${card_bytes} / ${CARD_CAP} bytes)"; fail=1
+  fi
+else
+  note "--" "session card cap: skipped, python3, scripts/session-card.py or its fixture is unavailable"
+fi
+
 if [ $fail -eq 0 ]; then echo "  → passed (SKILL.md ${scanned} / playbooks ${pbs} / principles ${prs} / agents ${ags})"; else echo "  → failed"; fi
 exit $fail

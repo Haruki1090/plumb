@@ -5,6 +5,8 @@ to behave while doing it. The same rules hold for every delegate, whoever briefe
 
 ## The bar
 
+- **A plumb session card in your context is for the owner's main session.** Your brief and these
+  rules bind you.
 - **The brief is the whole acceptance bar.** Add no gate of your own: a check you invent decides
   nothing the person asked for, and it can fail work that met the brief.
 - **With no bar stated, the bar is "no worse than the base, and your own tests pass".**

@@ -8,12 +8,16 @@ files, the memory index, session-start hooks, enabled plugins' skill and agent l
 skills, MCP server declarations — with their bytes and a byte-derived token estimate, so the owner
 can see which part of the fixed head is theirs to cut.
 
-It never executes a hook and never prints file contents. The runtime's own system prompt and
-tool schemas are not visible from the filesystem and are not counted.
+It never executes a hook and never prints file contents. The plumb session card is the one
+session-start output it can size, because the card is a pure function of the plugin's files and
+the config: the row "session card (plumb)" is computed by importing the plugin's
+`scripts/session-card.py` and calling its `build()`, not by running the hook command. The runtime's
+own system prompt and tool schemas are not visible from the filesystem and are not counted.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -85,6 +89,35 @@ def session_start_commands(hooks: Any) -> list[str]:
     return commands
 
 
+def session_card_row(root: Path, home: Path) -> dict[str, Any] | None:
+    """The plumb session card, computed (never executed as a hook) from this plugin's own builder and the
+    config under `home` (PLUMB_CONFIG wins when set). None when the plugin has no card."""
+    script = root / "scripts" / "session-card.py"
+    if not script.is_file():
+        return None
+    saved = {k: os.environ.get(k) for k in ("PLUMB_CONFIG", "PLUMB_SESSION_CARD")}
+    try:
+        if not os.environ.get("PLUMB_CONFIG"):
+            os.environ["PLUMB_CONFIG"] = str(home / ".claude" / "plumb" / "config")
+        spec = importlib.util.spec_from_file_location("plumb_session_card", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        route = module.load_route()
+        switch = module.off_switch(route)
+        if switch:
+            return row("session card (plumb)", script, b"", f"off ({switch})")
+        return row("session card (plumb)", script, module.build(route).encode("utf-8"),
+                   "computed from the config, not executed")
+    except Exception:  # noqa: BLE001 - a weighing tool must not fail on a broken plugin copy
+        return None
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def collect(home: Path, project: Path, claude: Path | None = None,
             claude_json_path: Path | None = None) -> list[dict[str, Any]]:
     """`claude` is Claude Code's own directory ($CLAUDE_CONFIG_DIR, else <home>/.claude); `claude_json_path` is its
@@ -147,6 +180,10 @@ def collect(home: Path, project: Path, claude: Path | None = None,
         if isinstance(servers, dict) and servers:
             notes.append(f"{len(servers)} MCP server(s); tool schemas not counted")
         rows.append(row(f"plugin {name}", root, listing, "; ".join(notes)))
+        if name.split("@")[0] == "plumb" and any("session-card.py" in command for command in hook_commands):
+            card = session_card_row(root, home)
+            if card is not None:
+                rows.append(card)
 
     user_skills = sorted((claude / "skills").glob("*/SKILL.md"))
     if user_skills:
