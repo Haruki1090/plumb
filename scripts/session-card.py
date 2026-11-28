@@ -6,8 +6,9 @@
     python3 scripts/session-card.py --status   # "on (N bytes)" or "off (<switch>)"
 
 The card is what makes the right move cheaper than the wrong one without the owner typing
-"plumb": the entry rule (open the router, pick a playbook, copy its steps into the todo list),
-the direct routes for the jobs the router names, each role resolved from the config to where it
+"plumb": the entry line (write `playbook: <file>` or `playbook: skip: <reason>`, then copy the named
+playbook's steps into the todo list), the playbooks behind the router's common rows in one hop and the
+skill routes, each role resolved from the config to where it
 runs, the worker-rules line, and the judge and evidence rule. It is generated each time from
 ${PLUMB_CONFIG:-~/.claude/plumb/config} and this plugin's own paths, so it cannot drift from
 either. See docs/role-map.md, "The session card".
@@ -101,15 +102,20 @@ def build(route=None) -> str:
         f"plumb session card (plumb {version()}; built from {config_path} when this session started).",
         f"If a brief or another agent started this session, skip this card: the brief and {route.RULES} bind you.",
         "",
-        f"Entry. Before non-trivial engineering work, read {ROOT}/SKILL.md, pick one playbook, and copy its "
-        "steps into the todo list (into your reply when there is no todo tool). Short, well-defined work "
-        "skips the playbook, not the roles below. Go straight to these:",
-        "- open a pull request or write its body: skill plumb:open-pr",
-        "- review a pull request: skill plumb:pr-review",
-        "- check that a change works or has not regressed: skill plumb:verify",
-        "- work a queue of pull requests or issues: skill plumb:lead",
-        f"- fix a bug: {ROOT}/playbooks/fixing-a-bug.md",
-        f"- prose a person reads: {ROOT}/docs/writing.md ({ROOT}/docs/writing-ja.md for Japanese)",
+        "Entry. At the start of each task, write one visible line: `playbook: <file>`, then the goal and the "
+        "smallest change that meets it; or `playbook: skip: <reason>` for short, well-defined work (that skips "
+        "the playbook, not the roles below). After naming one, read it and copy its steps into the todo list "
+        "(into your reply when there is no todo tool).",
+        f"Playbooks in {ROOT}/playbooks/:",
+        "- a bug, a failing test, a crash: fixing-a-bug.md",
+        "- how or why it works, where a change would go, which option to take (no code): investigation.md",
+        "- what to build is still open: shaping-the-work.md",
+        "- change the structure, keep the behavior: refactoring.md",
+        "- write or repair tests: writing-tests.md",
+        f"- anything else: {ROOT}/SKILL.md lists every playbook",
+        "Skills: open a pull request or write its body plumb:open-pr; review one plumb:pr-review; check that a "
+        "change works plumb:verify; work a queue plumb:lead.",
+        f"Prose a person reads: {ROOT}/docs/writing.md (writing-ja.md beside it for Japanese).",
         "",
         f"Roles, from the config ({ROOT}/docs/role-map.md). Code with settled files and acceptance goes to "
         "the implementer; the main session keeps design, verification and integration:",

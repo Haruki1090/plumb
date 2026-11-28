@@ -71,10 +71,13 @@ Even with the judge role unset, **the todo line for the judge role does not disa
 the owner typing "plumb".** `scripts/session-card.py` prints it as `additionalContext` when a
 session starts, resumes, clears or compacts. It carries:
 
-- the entry rule: before non-trivial work, read the router at its absolute path, pick one playbook
-  and copy its steps into the todo list (the reply, when there is no todo tool);
-- the direct routes for a pull request, a review, a verification, a queue and a bug, and for prose a
-  person reads;
+- the entry line: at the start of each task, write one visible line, `playbook: <file>` and then the
+  goal and the smallest change that meets it, or `playbook: skip: <reason>` for short, well-defined
+  work (the skip drops the playbook, not the roles); after naming one, read it and copy its steps into
+  the todo list (the reply, when there is no todo tool);
+- the playbooks behind the router's common rows in one hop, under one directory line (a bug,
+  investigation, shaping the work, refactoring, writing tests; anything else goes to `SKILL.md`), the
+  skill routes for a pull request, a review, a verification and a queue, and prose a person reads;
 - each `role.*` route and the pane driver (not `stack.tool`), resolved from the config to where it
   runs: the command, or the exact `Agent` fields for a subagent, or "the main session stands in" for
   an unset role;
