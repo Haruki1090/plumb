@@ -81,7 +81,7 @@ def _():
     assert '- explorer: Agent subagent_type "Explore" (main session\'s model)\n' in card
     assert "- pane driver: unset; run long commands in the foreground\n" in card
     assert "A prompt to subagent type" not in card and ROUTE.MARKER not in card
-    assert "model; pass the role's model above.\nFor non-trivial work" in card, "block left a gap"
+    assert "model; pass the role's model above.\nClose each task" in card, "block left a gap"
 
 
 @case("full fixture config: every role resolved, worker block present")

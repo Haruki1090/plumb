@@ -137,9 +137,9 @@ def build(route=None) -> str:
             "Write it yourself; the hook only backs it up:",
             route.MARKER,
         ]
-    lines.append("For non-trivial work keep one visible line, `judge: <what role.judge returned>` or "
-                 "`judge: skip: <reason>`. Before you write done, run the check; mark each claim "
-                 "measured, inferred or guessed.")
+    lines.append("Close each task that changed files or handed work out with one visible line in the final reply: "
+                 "`judge: <what role.judge returned>` or `judge: skip: <reason>`. Before you write done, run the "
+                 "check; mark each claim measured, inferred or guessed.")
     return "\n".join(lines) + "\n"
 
 

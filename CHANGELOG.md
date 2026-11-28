@@ -18,7 +18,8 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
 - The session card's entry is one visible line: the model writes `playbook: <file>` and the goal, or
   `playbook: skip: <reason>` for short, well-defined work, then copies the named playbook's steps into
   the todo list. The card names the playbooks for a bug, investigation, shaping the work, refactoring
-  and writing tests in one hop, so the router is no longer a second step. Rule 17's cap is reset to 2,500 bytes.
+  and writing tests in one hop, so the router is no longer a second step. The judge line closes each
+  task that changed files or handed work out, in the final reply. Rule 17's cap is reset to 2,500 bytes.
 
 ## [0.33.0] - 2026-11-26
 

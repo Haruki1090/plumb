@@ -83,7 +83,7 @@ session starts, resumes, clears or compacts. It carries:
   an unset role;
 - the worker-rules line, when `worker.rules.types` is set, built from the same code as the hook's
   marker (`scripts/agent-route.py`);
-- the judge line and the evidence rule.
+- the judge line, which closes each task that changed files or handed work out, and the evidence rule.
 
 **It is regenerated from the config each time**, so it cannot go stale and there is no second copy of
 the config to keep in step. Changing the config takes effect in the next session, not the running one.
@@ -102,7 +102,7 @@ the backstop.** A hook that rewrites an `Agent` input costs the call its auto-mo
 the card is the way to get the fields right the first time, and `scripts/agent-route.py` catches the
 call that still lacks them. `plumb-prompt-weight` counts the card's bytes, and `plumb-check` caps the
 card's text built from a fixture config, with the plugin root replaced by a fixed token (the real card
-adds the root's length for each of its eight occurrences).
+adds the root's length for each place the root appears).
 
 ## Where effort goes up
 
