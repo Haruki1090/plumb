@@ -20,6 +20,15 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   the hook changes nothing.
 - `docs/enforcement.tsv` rows for the two new prose rules (the repro's SHA check, playbook steps as
   todo lines).
+- A session card: a plugin `SessionStart` hook (`scripts/session-card.py`) prints the entry rule, the
+  direct routes, each role resolved from the config, the worker-rules line and the judge rule into
+  every main session, so they reach the model without the owner typing "plumb". It is built from the
+  config each session; `session.card = off` or `PLUMB_SESSION_CARD=off` prints nothing, and so does
+  any error. A session a brief started is told to skip it. `plumb-session-card` prints it.
+- `plumb-prompt-weight` counts the card's bytes (computed, not executed), the doctor reports whether
+  the card is on, and `plumb-check` rule 17 caps the card built from `scripts/fixtures/session-card.config`, with the plugin root replaced by a fixed token.
+- `docs/role-map.md` "The session card", `docs/scope.md` (the `rules/pstack-models.md` row, taken as the
+  session card), and two `docs/enforcement.tsv` rows.
 
 ### Fixed
 

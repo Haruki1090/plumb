@@ -139,6 +139,18 @@ if [ "$runtime" = claude ]; then
   else
     note "ok" "role.implementer.model = $im"
   fi
+  # The session card (docs/role-map.md): on with its size, or off with the switch that turned it off.
+  if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ]; then
+    card_state=$(python3 -B "$root/scripts/session-card.py" --status 2>/dev/null)
+    if [ -n "$card_state" ]; then
+      case "$card_state" in
+        off*) note "--" "session card: $card_state" ;;
+        *) note "ok" "session card: $card_state" ;;
+      esac
+    else
+      note "--" "session card: cannot build (run python3 scripts/session-card.py --text to see why)"
+    fi
+  fi
   if [ -n "${CLAUDE_CODE_SUBAGENT_MODEL:-}" ]; then
     note "ok" "CLAUDE_CODE_SUBAGENT_MODEL = $CLAUDE_CODE_SUBAGENT_MODEL (a subagent without a model uses it; Explore is not changed by it)"
   else

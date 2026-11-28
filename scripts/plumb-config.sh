@@ -39,6 +39,9 @@
 #   worker.rules.types      = <types>   comma-separated subagent type names (for example `implementer`)
 #                                        whose prompts the Agent hook gives the worker-rules line;
 #                                        unset = off
+#   session.card            = off       print no session card at the start of a session
+#                                        (scripts/session-card.py; on unless `off`;
+#                                        PLUMB_SESSION_CARD=off in the environment does the same)
 #
 # **"Not configured" is not an error.** Unset still exits 0 and returns the default.
 # Exit 1 here and every caller ends up writing || true, which hides the real failures.

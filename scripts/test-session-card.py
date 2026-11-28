@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Regression suite for the SessionStart session card (scripts/session-card.py).
+
+    python3 -B scripts/test-session-card.py
+
+One `ok` / `NG` line per case; exit 1 when any case is NG. The hook reads a throwaway config
+(PLUMB_CONFIG) or the fixture scripts/fixtures/session-card.config. No network and no `claude`.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CARD = HERE / "session-card.py"
+FIXTURE = HERE / "fixtures" / "session-card.config"
+ROOT = Path(tempfile.mkdtemp(prefix="plumb-session-card-test-"))
+FAILED: list[str] = []
+
+_spec = importlib.util.spec_from_file_location("agent_route_under_test", HERE / "agent-route.py")
+ROUTE = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ROUTE)
+
+
+def case(name: str):
+    def wrap(fn):
+        try:
+            fn()
+        except AssertionError as error:
+            FAILED.append(name)
+            print(f"  NG   {name}: {error}")
+        except Exception:  # noqa: BLE001 - a crashing case is a failing case
+            FAILED.append(name)
+            print(f"  NG   {name}: crashed\n{traceback.format_exc()}")
+        else:
+            print(f"  ok   {name}")
+        return fn
+    return wrap
+
+
+def config(text: str | None) -> Path:
+    """A config file holding `text` (None: a path that does not exist)."""
+    path = ROOT / f"config-{len(list(ROOT.iterdir()))}"
+    if text is not None:
+        path.write_text(text)
+    return path
+
+
+def run3(cfg: Path, *args: str, env: dict[str, str] | None = None) -> tuple[int, str, str]:
+    full = {k: v for k, v in os.environ.items() if k != "PLUMB_SESSION_CARD"}
+    full.update({"PLUMB_CONFIG": str(cfg), **(env or {})})
+    out = subprocess.run([sys.executable, str(CARD), *args], input="{}", capture_output=True, text=True,
+                         env=full, timeout=30)
+    return out.returncode, out.stdout, out.stderr
+
+
+def run(cfg: Path, *args: str, env: dict[str, str] | None = None) -> tuple[int, str]:
+    code, out, _ = run3(cfg, *args, env=env)
+    return code, out
+
+
+def text(cfg: Path, **env: str) -> str:
+    code, out = run(cfg, "--text", env=env)
+    assert code == 0, f"exit {code}"
+    return out
+
+
+@case("empty config: a card with every role unset and no worker block")
+def _():
+    card = text(config(""))
+    assert card.startswith("plumb session card (plumb "), card[:60]
+    assert "- judge: unset; the main session stands in and says no other family checked it" in card
+    assert "- architect: unset; the main session stands in\n" in card
+    assert '- implementer: Agent on the main session\'s model\n' in card
+    assert '- explorer: Agent subagent_type "Explore" (main session\'s model)\n' in card
+    assert "- pane driver: unset; run long commands in the foreground\n" in card
+    assert "A prompt to subagent type" not in card and ROUTE.MARKER not in card
+    assert "model; pass the role's model above.\nFor non-trivial work" in card, "block left a gap"
+
+
+@case("full fixture config: every role resolved, worker block present")
+def _():
+    card = text(FIXTURE)
+    for line in (
+        "- implementer: `worker-cli --tier y` started in a new pane through pane-driver, prompted with a brief file; "
+        'if the pane route is unusable, Agent with model "tier-y"',
+        '- explorer: Agent subagent_type "Explore", model "sonnet"',
+        "- judge: `judge-cli --tier a`",
+        "- architect: `design-cli --tier b`",
+        "- final: `final-cli --tier b`",
+        "- complex: `deep-cli --tier c`",
+        "- draft: `draft-cli --tier d`",
+        "- bulk: `bulk-cli --tier e`",
+        "- pane driver: pane-driver",
+        "A prompt to subagent type general-purpose, implementer opens with this line and a blank line. "
+        "Write it yourself; the hook only backs it up:",
+    ):
+        assert line in card, f"missing: {line}"
+    assert f"built from {FIXTURE} when" in card
+    assert all(not line.endswith(" ") for line in card.split("\n")), "trailing space"
+
+
+@case("implementer without a model: the pane route names the main session's model for the fallback")
+def _():
+    card = text(config("role.implementer = worker-cli\npane.driver = pane-driver\n"))
+    assert "if the pane route is unusable, Agent on the main session's model" in card, card
+
+
+@case("implementer with no pane driver: Agent with the configured model")
+def _():
+    card = text(config("role.implementer = worker-cli\nrole.implementer.model = tier-y\n"))
+    assert '- implementer: Agent with model "tier-y"\n' in card, card
+
+
+@case("explorer model that is not an alias is ignored")
+def _():
+    assert '- explorer: Agent subagent_type "Explore" (main session\'s model)' in text(config("role.explorer.model = tier-x\n"))
+
+
+@case("marker line in the card equals agent-route.py's MARKER")
+def _():
+    card = text(FIXTURE)
+    assert ("\n" + ROUTE.MARKER + "\n") in card, "marker line not found whole on its own line"
+    assert ROUTE.RULES in card
+
+
+@case("worker block omitted when worker.rules.types is unset or empty")
+def _():
+    for body in ("role.judge = judge-cli\n", "worker.rules.types =\n"):
+        card = text(config(body))
+        assert ROUTE.MARKER not in card
+        assert "A prompt to subagent type" not in card
+        assert "\n\n\n" not in card
+
+
+@case("off switch: PLUMB_SESSION_CARD=off prints nothing, exit 0")
+def _():
+    for args, want in ((("--text",), "plumb session card is off (PLUMB_SESSION_CARD=off)\n"), ((), "")):
+        code, out, err = run3(FIXTURE, *args, env={"PLUMB_SESSION_CARD": "off"})
+        assert (code, out, err) == (0, "", want), (code, out, err)
+
+
+@case("off switch: session.card = off prints nothing, exit 0")
+def _():
+    for args, want in ((("--text",), "plumb session card is off (session.card = off)\n"), ((), "")):
+        code, out, err = run3(config("session.card = off   # not wanted here\nrole.judge = judge-cli\n"), *args)
+        assert (code, out, err) == (0, "", want), (code, out, err)
+
+
+@case("any other session.card value leaves the card on")
+def _():
+    assert text(config("session.card = on\n")).startswith("plumb session card")
+
+
+@case("--status names the switch or the byte count")
+def _():
+    _, out = run(config("session.card = off\n"), "--status")
+    assert out.strip() == "off (session.card = off)", out
+    _, out = run(FIXTURE, "--status", env={"PLUMB_SESSION_CARD": "off"})
+    assert out.strip() == "off (PLUMB_SESSION_CARD=off)", out
+    _, out = run(FIXTURE, "--status")
+    assert out.strip() == f"on ({len(text(FIXTURE).encode())} bytes)", out
+
+
+@case("PLUMB_CONFIG at a missing file: exit 0 and a card")
+def _():
+    code, out = run(config(None), "--text")
+    assert code == 0 and out.startswith("plumb session card"), (code, out[:80])
+    assert "- judge: unset; the main session stands in" in out
+
+
+@case("unreadable config: no card in hook mode or --text, --status says why")
+def _():
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        print("  skip unreadable config: running as root, which can read a mode 000 file")
+        return
+    cfg = config("role.judge = judge-cli\n")
+    cfg.chmod(0o000)
+    try:
+        for args in ((), ("--text",)):
+            code, out = run(cfg, *args)
+            assert (code, out) == (0, ""), (args, code, out)
+        _, out = run(cfg, "--status")
+        assert out.startswith("off (config unreadable"), out
+    finally:
+        cfg.chmod(0o600)
+
+
+@case("hook mode: one JSON object, hookEventName SessionStart, additionalContext is the card")
+def _():
+    code, out = run(FIXTURE)
+    assert code == 0
+    data = json.loads(out)
+    assert list(data) == ["hookSpecificOutput"], list(data)
+    body = data["hookSpecificOutput"]
+    assert body["hookEventName"] == "SessionStart"
+    assert body["additionalContext"] == text(FIXTURE)
+    assert len(out.strip().split("\n")) == 1, "hook output must be one line of JSON"
+
+
+@case("a broken install (unreadable agent-route.py) prints nothing and exits 0")
+def _():
+    copy = ROOT / "broken" / "scripts"
+    copy.mkdir(parents=True)
+    (copy / "session-card.py").write_text(CARD.read_text())
+    out = subprocess.run([sys.executable, str(copy / "session-card.py")], capture_output=True, text=True,
+                         env={**os.environ, "PLUMB_CONFIG": str(FIXTURE)}, timeout=30)
+    assert (out.returncode, out.stdout) == (0, ""), (out.returncode, out.stdout)
+
+
+@case("the version comes from .claude-plugin/plugin.json")
+def _():
+    version = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
+    assert f"(plumb {version}; built from" in text(FIXTURE)
+
+
+if FAILED:
+    print(f"{len(FAILED)} case(s) failed")
+    sys.exit(1)
+print("all cases passed")

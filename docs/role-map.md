@@ -65,6 +65,42 @@ session starts, and route the work that should run on another model through the 
 Even with the judge role unset, **the todo line for the judge role does not disappear**
 (**visible skip**). Leave it there reading `skip: role.judge unset`.
 
+## The session card
+
+**A SessionStart hook puts one card into every main session, so the routes reach the model without
+the owner typing "plumb".** `scripts/session-card.py` prints it as `additionalContext` when a
+session starts, resumes, clears or compacts. It carries:
+
+- the entry rule: before non-trivial work, read the router at its absolute path, pick one playbook
+  and copy its steps into the todo list (the reply, when there is no todo tool);
+- the direct routes for a pull request, a review, a verification, a queue and a bug, and for prose a
+  person reads;
+- each `role.*` route and the pane driver (not `stack.tool`), resolved from the config to where it
+  runs: the command, or the exact `Agent` fields for a subagent, or "the main session stands in" for
+  an unset role;
+- the worker-rules line, when `worker.rules.types` is set, built from the same code as the hook's
+  marker (`scripts/agent-route.py`);
+- the judge line and the evidence rule.
+
+**It is regenerated from the config each time**, so it cannot go stale and there is no second copy of
+the config to keep in step. Changing the config takes effect in the next session, not the running one.
+
+**Two switches turn it off, and either prints nothing:** `session.card = off` in the config, and
+`PLUMB_SESSION_CARD=off` in the environment. An error while building it also prints nothing, and so
+does a config file that exists but cannot be read (the card would show every role unset); a missing
+file still gives a card. The doctor reports which state it is in. `plumb-session-card` prints the card
+for a person to read while it is on, and says which switch is off otherwise.
+
+**A delegate skips it.** The card's second line says so: a session a brief or another agent started
+follows that brief and `docs/worker-rules.md`.
+
+**The card makes the model write `model` and the worker-rules line itself; the PreToolUse hook stays
+the backstop.** A hook that rewrites an `Agent` input costs the call its auto-mode verdict (above), so
+the card is the way to get the fields right the first time, and `scripts/agent-route.py` catches the
+call that still lacks them. `plumb-prompt-weight` counts the card's bytes, and `plumb-check` caps the
+card's text built from a fixture config, with the plugin root replaced by a fixed token (the real card
+adds the root's length for each of its eight occurrences).
+
 ## Where effort goes up
 
 **Effort is a per-call setting, not a session default.** The default is medium
