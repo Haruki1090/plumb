@@ -44,8 +44,8 @@ spec there was no repeatable way to see that.
   - **Opened:** a `Skill` whose name starts with `plumb`, or a `Read` or `Bash` that names a path
     inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`.
     A relative path counts once resolved against the run's working directory.
-  - **The two lines:** `playbook:` and `judge:` are matched after leading markdown, as plumb-trail
-    matches them.
+  - **The two lines:** `playbook:` and `judge:` are matched at the start of a line, after any leading
+    quote, list, heading, number, bold or backtick markup.
   - **Delegation:** taken from the `Agent` inputs of the main session only.
   - **Output:** `results.jsonl` with one row per run, and a per-arm table on stdout. The table shows
     the right entry on due cases, a correct skip on the not-due case, each check's pass count, and
