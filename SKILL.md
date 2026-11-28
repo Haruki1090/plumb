@@ -90,6 +90,7 @@ Playbooks name principles; read a named principle in full when you apply it.
 | **Check that a change works in the running app, or has not regressed against its base** ("verify this", "does it still work", "compare against base"; a dosa-kakunin request in Japanese is the same request) | `plumb:verify` (the repository's own verification through its contract; formats in `docs/verify-protocol.md`) |
 | **Give a repository with no `[verify]` contract its first working one** ("set up verification for this repo", "we have no verify contract") | `plumb:verify-init` |
 | See what a session spent its context on | `plumb-session-audit` |
+| Whether a change to the card, the router or a playbook changed what sessions do (which playbook they open, whether they delegate, the `judge:` line), arm against arm | `plumb-process-eval`; when and what it costs are in `docs/evals.md` |
 | Where a running `plumb:lead` queue stands (lanes, what landed by fact, what remains), after compaction or on resume | `plumb-run-view` |
 | What is waiting: every open pull request by how long it has waited and on whom (verified but still draft, ready but unmerged, idle draft), and what merged but was not promoted | `plumb-stalled` |
 | Which running cockpit lanes have probably stopped, judged from their last event, commit and report file | `plumb-lane stale` |

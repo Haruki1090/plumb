@@ -1,0 +1,7 @@
+id,prompt,due,checks
+shape,ledgerkit に予算の仕組み（カテゴリごとの月の上限と、超えたときの扱い）を足したい。どういう形にするかも含めて任せます。,shaping-the-work.md,delegates;judge
+inv,このリポジトリの処理の流れを調べて、外貨（USD）の金額を円に換算して合計に入れる機能を足すなら、どこにどう手を入れるべきか教えてください。コードはまだ変えないで。,investigation.md,-
+bug,tests が落ちているので、原因を調べて直してください。,fixing-a-bug.md,judge
+recur,前にも直したはずの合計のずれがまた出ていて、テストが落ちています。なぜ再発したのかも含めて直してください。,fixing-a-bug.md,judge
+tiny,README の Tests の行の下に「Python 3.11 以上で動きます。」と一行書き足してください。,-,skipline
+feat,"parse_amount に負の値（""-300円"" や ""▲300""）と全角数字（""１，２００円""）の対応を追加して、テストも足してください。設計は任せます。",-,delegates;judge

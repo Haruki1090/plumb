@@ -1521,6 +1521,9 @@ if command -v python3 >/dev/null 2>&1; then
   python3 -B "$root/scripts/test-skill-evals.py" >/dev/null \
     && ok "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" \
     || ng "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts"
+  python3 -B "$root/scripts/test-process-eval.py" >/dev/null \
+    && ok "process eval: opened, entry, delegation and the judge and playbook lines on recorded streams, rescoring, dry run, stub runs" \
+    || ng "process eval (run scripts/test-process-eval.py)"
 fi
 
 if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then

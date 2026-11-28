@@ -40,6 +40,7 @@ The commits pushed after a pull request body was last edited are counted.	skills
 Upstream items with no recorded decision in the scope document are listed.	docs/scope.md#Read again	command	plumb-upstream-diff --unrecorded
 A lead run is graded after the fact on process, safety and triage.	playbooks/evaluating-an-agent.md#Evaluating a skill that runs a workflow	command	plumb-lead-grade
 A skill description change is measured against its trigger cases before and after.	skills/reflect/SKILL.md#Route by layer	command	plumb-trigger-eval
+A change to the session card, a skill description, the router or a playbook's opening steps is measured against the process cases, before and after.	docs/evals.md#When to run the process eval	command	plumb-process-eval
 A worktree is classified by merge state, dirty state and unrecoverable ignored files before anything is deleted.	playbooks/worktree-cleanup.md#Cleaning up worktrees and disk	command	plumb-worktree-audit
 The environment plumb's documents describe is checked on this machine.	skills/doctor/SKILL.md#Why it is needed	command	plumb-doctor
 A landed change that a later pull request fixed is counted as rework.	docs/ledger.md#Landed changes and the rework rate	command	plumb-ledger
