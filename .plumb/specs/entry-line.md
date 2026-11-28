@@ -53,8 +53,8 @@ Prompts in two groups:
 - **A playbook is due:**
   - an open-shaped feature (shaping the work);
   - "where would this change go, no code yet" (investigation);
-  - a structure change that keeps behavior (refactoring);
-  - failing tests (fixing a bug).
+  - failing tests (fixing a bug);
+  - a bug that came back after a fix (fixing a bug).
 - **A playbook is not due:** a one-line documentation edit.
 
 Arms:
