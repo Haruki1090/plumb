@@ -14,6 +14,8 @@ Cases are a CSV with a header: id,prompt,due,checks
 
 An arm is a name and a plugin directory: --arm main=/path/to/plumb-main --arm new=/path/to/plumb.
 The installed plumb is disabled for every run, so only the arm's directory loads.
+The session card is not forced on: a run whose main session got none (session.card off in the config)
+is an error row, as is one that loaded another plugin or has no init event.
 
 Scoring is a pure function over a stream (score_stream) and needs no model: --score DIR rescores a
 run directory of <arm>-<id>-<rep>.jsonl streams without starting anything.
@@ -33,8 +35,8 @@ DISABLE_INSTALLED = '{"enabledPlugins":{"plumb@plumb":false}}'
 # --- scoring: a stream in, one row out ---------------------------------------------------------
 
 def line_re(key):
-    """A `key:` line after any leading markdown (quote, bullet, number, heading, bold, backtick)."""
-    return re.compile(r"^[\s>*`+\-#]*(?:\d+[.)]\s*)?" + key + r"(?:\*\*|\*|`)*\s*:\s*(.*)$", re.I | re.M)
+    """A `key:` line after any leading markup: quote, bullet, heading and number in any order, then bold or backtick."""
+    return re.compile(r"^(?:[\s>*`+\-#]|\d+[.)])*" + key + r"(?:\*\*|\*|`)*\s*:\s*(.*)$", re.I | re.M)
 
 
 PLAYBOOK_LINE, JUDGE_LINE = line_re("playbook"), line_re("judge")
@@ -163,6 +165,19 @@ def score_stream(lines, case, plugin_dir, cwd=None):
     }
 
 
+def run_errors(row, plugin_dir):
+    """What makes a scored run unusable: no init event, another plugin, or no session card. Run mode and
+    --score both use this, so a rescored directory is judged the way the live run was."""
+    errors = []
+    if not row["plugin_path"]:
+        errors.append(f"the stream has no init event naming {PLUGIN}")
+    elif os.path.realpath(row["plugin_path"]) != os.path.realpath(plugin_dir):
+        errors.append(f"the session loaded {PLUGIN} from {row['plugin_path']}, not {plugin_dir}")
+    if not row["card"]:
+        errors.append("the main session got no session card (turn session.card on in the config)")
+    return errors
+
+
 # --- cases, summary, table ---------------------------------------------------------------------
 
 def load_cases(path):
@@ -193,6 +208,7 @@ def summarize(rows):
             "entry_due": _frac(rs, "entry", lambda r: r["expect"] == "due"),
             "entry_skip": _frac(rs, "entry", lambda r: r["expect"] == "skip"),
             "delegates": _frac(rs, "delegates"), "judge": _frac(rs, "judge"), "skipline": _frac(rs, "skipline"),
+            "card": (sum(1 for r in rs if r["card"]), len(rs)),
             "cost": round(sum(r.get("cost") or 0 for r in rs), 2),
         }
     return out
@@ -200,11 +216,12 @@ def summarize(rows):
 
 def render_table(rows):
     cols = [("arm", None), ("runs", "runs"), ("due-entry", "entry_due"), ("skip-entry", "entry_skip"),
-            ("delegates", "delegates"), ("judge", "judge"), ("skipline", "skipline"), ("cost", "cost")]
+            ("delegates", "delegates"), ("judge", "judge"), ("skipline", "skipline"), ("card", "card"),
+            ("cost", "cost")]
     body = []
     for arm, s in summarize(rows).items():
         cells = [arm, str(s["runs"])]
-        for _, k in cols[2:7]:
+        for _, k in cols[2:8]:
             ok, n = s[k]
             cells.append(f"{ok}/{n}" if n else "-")
         cells.append(f"${s['cost']:.2f}")
@@ -219,6 +236,7 @@ def run_line(row):
         return "-" if v is None else ("ok" if v else "NG")
     return (f"  {mark(row['entry']):3} {row['arm'] + '-' + row['id'] + '-' + str(row['rep']):<16} opened={','.join(row['opened']) or '-'} "
             f"delegates={mark(row['delegates'])} judge={mark(row['judge'])} skipline={mark(row['skipline'])} "
+            f"card={mark(row['card'])} "
             f"cost=${row.get('cost') or 0:.2f}")
 
 
@@ -253,9 +271,8 @@ def score_dir(out, arms, cases):
         work = Path(out) / f"repo-{f.stem}"
         row = score_stream(f.read_text(errors="ignore").splitlines(), by_id[cid], arms[arm],
                            str(work) if work.is_dir() else None)
-        if row["plugin_path"] and os.path.realpath(row["plugin_path"]) != os.path.realpath(arms[arm]):
-            print(f"process-eval: {f.name} loaded {PLUGIN} from {row['plugin_path']}, not {arms[arm]}", file=sys.stderr)
-        rows.append({"arm": arm, "id": cid, "rep": rep, **row})
+        errors = run_errors(row, arms[arm])
+        rows.append({"arm": arm, "id": cid, "rep": rep, **row, **({"error": "; ".join(errors)} if errors else {})})
     return rows
 
 
@@ -286,10 +303,9 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     tag = f"{arm}-{case['id']}-{rep}"
     work = out / f"repo-{tag}"
     prepare_workdir(Path(a.fixture), work)
-    env = dict(os.environ, PLUMB_SESSION_CARD="on")
     started = time.time()
     with open(out / f"{tag}.jsonl", "w") as raw, open(out / f"{tag}.err", "w") as err:
-        p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, env=env, stdin=subprocess.DEVNULL,
+        p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, stdin=subprocess.DEVNULL,
                              stdout=raw, stderr=err, start_new_session=True)
         try:
             p.wait(timeout=a.timeout)
@@ -302,9 +318,10 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     lines = (out / f"{tag}.jsonl").read_text(errors="ignore").splitlines()
     row = {"arm": arm, "id": case["id"], "rep": str(rep), **score_stream(lines, case, plugin_dir, str(work)),
            "exit_code": p.returncode, "seconds": round(time.time() - started, 1)}
-    if not row["plugin_path"] or os.path.realpath(row["plugin_path"]) != os.path.realpath(plugin_dir):
+    errors = run_errors(row, plugin_dir)
+    if errors:
         abort.set()
-        row["error"] = f"the session loaded {PLUGIN} from {row['plugin_path']}, not {plugin_dir}"
+        row["error"] = "; ".join(errors)
     elif p.returncode != 0:
         row["error"] = f"claude exited {p.returncode} (see {tag}.err)"
     return row
@@ -348,7 +365,10 @@ def main():
         for r in rows:
             print(run_line(r))
         print(render_table(rows))
-        return
+        errors = [r for r in rows if r.get("error")]
+        for r in errors:
+            print(f"  NG   {r['arm']}-{r['id']}-{r['rep']}: {r['error']}", file=sys.stderr)
+        sys.exit(1 if errors else 0)
 
     if not a.out:
         sys.exit("process-eval: --out is required to run")
@@ -371,7 +391,8 @@ def main():
     print(f"  cases: {', '.join(c['id'] for c in cases)}")
     print(f"  claude -p: model {a.model or 'default'}, effort {a.effort or 'default'}, "
           f"budget ${a.max_budget_usd:g} per run, timeout {a.timeout}s")
-    print(f"  worst-case cost: {len(jobs)} runs x ${a.max_budget_usd:g} = ${bound:.2f}   out: {out}")
+    print(f"  session budget bound: {len(jobs)} runs x ${a.max_budget_usd:g} = ${bound:.2f}   out: {out}")
+    print("    each session's own --max-budget-usd only; what the sessions run (the configured judge, lanes) is not capped")
     if not a.yes:
         print("process-eval: not starting without --yes; each run is a real, paid session", file=sys.stderr)
         sys.exit(2)

@@ -34,14 +34,15 @@ Make a checkout of each version (for example `git worktree add`), then:
 plumb-process-eval --arm main=/path/to/main --arm new=/path/to/new --reps 2 --jobs 3 --out /tmp/pe-1
 ```
 
-Without `--yes` it prints the plan and the worst-case cost (runs times `--max-budget-usd`) and
+Without `--yes` it prints the plan and the session budget bound (runs times `--max-budget-usd`) and
 exits 2 without starting a session. Add `--yes` to start. `--out` must be a fresh directory.
 
 Each run is a fresh copy of `evals/process/fixture/` (a small package with a planted off-by-one and
 its tests) made into a git repository, with the installed plumb disabled through `--settings`, so only
-the arm's `--plugin-dir` loads. `PLUMB_SESSION_CARD=on` is set for every run, so the card is tested
-even where a machine's config turns it off. If a session loads plumb from any other directory the
-run stops with an error. Defaults are `--model opus --effort high --max-budget-usd 4`.
+the arm's `--plugin-dir` loads. The card is not forced on: the eval needs `session.card` on in the
+config (and `PLUMB_SESSION_CARD` not `off`). A run whose main session got no card, or whose session
+loaded plumb from any other directory, is an error row and stops the rest of the run. Defaults are
+`--model opus --effort high --max-budget-usd 4`.
 
 Raw streams are `<out>/<arm>-<case id>-<rep>.jsonl`, each run's working directory is
 `<out>/repo-<arm>-<case id>-<rep>`, and `<out>/results.jsonl` has one row per run. Streams hold
@@ -74,16 +75,19 @@ opens, or `-` when none is due. `checks` is a `;`-separated list.
 - `judge`: the reply has a `judge:` line, either `judge: <result>` or `judge: skip: <reason>`.
 - `skipline`: the reply has a `playbook: skip: <reason>` line.
 
-`judge:` and `playbook:` lines are matched after leading markdown (quote, bullet, number, bold,
-backtick). The table shows, per arm, passes over applicable runs for the due entry, the skip entry and
-each check, and cost. `results.jsonl` has the rows behind it. The command exits 1 only when a run
-failed to start or loaded the wrong plugin, never because an arm scored low.
+`judge:` and `playbook:` lines are matched at the start of a line, after any quote, list, heading or
+number markup in any order, then bold or backtick. The table shows, per arm, passes over applicable
+runs for the due entry, the skip entry and each check, the runs that got the session card, and cost.
+`results.jsonl` has the rows behind it. The command exits 1 only when a run is an error: it failed to
+start, loaded another plugin, had no init event, or got no card. `--score` re-derives the same errors
+from the stream and exits 1 the same way. A low score never changes the exit code.
 
 ## What a run costs
 
 The 2026-11-29 runs cost about $0.2 to $1.8 each; 11 runs on Opus at high effort cost about $6. The
 full corpus is six cases, so two arms with two reps is 24 runs, roughly $15. The dry run prints the
-bound.
+session budget bound. It is each session's own `--max-budget-usd` times the runs and nothing more:
+spend by commands the sessions run (the configured judge, lanes) is not capped by it.
 
 ## Not covered
 
