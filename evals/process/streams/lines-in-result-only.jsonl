@@ -1,0 +1,3 @@
+{"type": "system", "subtype": "init", "cwd": "/work/repo", "plugins": [{"name": "plumb", "path": "/plugin"}]}
+{"type": "system", "subtype": "hook_response", "output": "plumb session card: entry rule and routes"}
+{"type": "result", "subtype": "success", "result": "Done.\n> judge: skip: the change is one line\n> playbook: fixing-a-bug.md - reproduce first", "total_cost_usd": 0.25}

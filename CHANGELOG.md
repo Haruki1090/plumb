@@ -20,6 +20,13 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   the todo list. The card names the playbooks for a bug, investigation, shaping the work, refactoring
   and writing tests in one hop, so the router is no longer a second step. The judge line closes each
   task that changed files or handed work out, in the final reply. Rule 17's cap is reset to 2,500 bytes.
+- `plumb-process-eval` runs the cases in `evals/process/` against one or more plugin checkouts, each
+  in a fresh copy of a small fixture repository, and scores what the session did: which playbook it
+  opened (or that it opened none when none was due), whether it delegated with a model and the
+  worker-rules line, the `judge:` and `playbook:` lines, and whether the card arrived. A run without
+  the card or with the wrong plugin is an error. It prints the run count and the session budget bound
+  (spend by commands a session runs is outside it) and starts nothing without `--yes`; `--score <dir>` rescores saved streams. The
+  scorer's tests run in `scripts/selftest.sh` on recorded streams. See `docs/evals.md`.
 
 ## [0.33.0] - 2026-11-26
 

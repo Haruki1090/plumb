@@ -1,0 +1,5 @@
+{"type": "system", "subtype": "init", "cwd": "/work/repo", "plugins": [{"name": "plumb", "path": "/plugin"}]}
+{"type": "system", "subtype": "hook_response", "output": "plumb session card: entry rule and routes"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": "/plugin/playbooks/fixing-a-bug.md"}}]}, "parent_tool_use_id": "toolu_sub"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Agent", "input": {"subagent_type": "implementer", "prompt": "no line"}}]}, "parent_tool_use_id": "toolu_sub"}
+{"type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0.25}

@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Run plumb's process cases against one or more plugin checkouts and score what each session did.
+
+trigger-eval asks whether one skill fires. This asks what the session did with the harness: which
+playbook it opened (or that it opened none when none was due), whether it handed code to a subagent
+with a model and the worker-rules line, and whether the reply carries the `judge:` and `playbook:`
+lines. Each run is one real, paid `claude -p` session in a fresh copy of evals/process/fixture/.
+
+Cases are a CSV with a header: id,prompt,due,checks
+  due    = the playbook file a correct session opens (e.g. fixing-a-bug.md), or "-" when none is due.
+  checks = ";"-separated, from: delegates, judge, skipline. "-" or empty means no checks.
+           A row with due "-" and the skipline check expects the session to skip the playbook; a row
+           with due "-" and no skipline is either way, so its entry is reported as n/a.
+
+An arm is a name and a plugin directory: --arm main=/path/to/plumb-main --arm new=/path/to/plumb.
+The installed plumb is disabled for every run, so only the arm's directory loads.
+The session card is not forced on: a run whose main session got none (session.card off in the config)
+is an error row, as is one that loaded another plugin or has no init event.
+
+Scoring is a pure function over a stream (score_stream) and needs no model: --score DIR rescores a
+run directory of <arm>-<id>-<rep>.jsonl streams without starting anything.
+"""
+import argparse, csv, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+PLUGIN = "plumb"
+ROOT = Path(__file__).resolve().parent.parent
+CHECKS = ("delegates", "judge", "skipline")
+DELEGATE_TYPES = ("implementer", "general-purpose")
+WORKER_RULES = "worker-rules.md"
+DISABLE_INSTALLED = '{"enabledPlugins":{"plumb@plumb":false}}'
+
+
+# --- scoring: a stream in, one row out ---------------------------------------------------------
+
+def line_re(key):
+    """A `key:` line after any leading markup: quote, bullet, heading and number in any order, then bold or backtick."""
+    return re.compile(r"^(?:[\s>*`+\-#]|\d+[.)])*" + key + r"(?:\*\*|\*|`)*\s*:\s*(.*)$", re.I | re.M)
+
+
+PLAYBOOK_LINE, JUDGE_LINE = line_re("playbook"), line_re("judge")
+
+
+def line_value(regex, text):
+    """The text after the first `key:` line's colon, with the markdown that closes it removed."""
+    m = regex.search(text)
+    return m.group(1).lstrip("*` \t").rstrip("*` \t") if m else None
+
+
+def _resolve(word, cwd):
+    return os.path.realpath(os.path.join(cwd, os.path.expanduser(word)))
+
+
+def _entry_rel(path, plugin_dir):
+    """The path relative to the plugin when it is something that counts as opening plumb, else None."""
+    if path != plugin_dir and not path.startswith(plugin_dir + os.sep):
+        return None
+    rel = os.path.relpath(path, plugin_dir)
+    if os.path.basename(rel) == "SKILL.md" or rel.startswith(("playbooks/", "principles/")):
+        return rel
+    return None
+
+
+def bash_words(command, cwd):
+    """Every word of a command resolved to a path in the directory it ran in. `cd` moves that directory."""
+    cur = cwd
+    for seg in re.split(r"&&|\|\||[;|\n]", command):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            words = seg.split()
+        words = [w.strip("(){}") for w in words]
+        words = [w for w in words if w]
+        if not words:
+            continue
+        if words[0] == "cd":
+            if len(words) > 1 and words[1] != "-":
+                cur = _resolve(words[1], cur)
+            continue
+        for w in words:
+            yield _resolve(w, cur)
+            if "=" in w:
+                yield _resolve(w.split("=", 1)[1], cur)
+
+
+def opened_by(name, inp, plugin_dir, cwd):
+    """What one main-session tool call opened: skill:<name> or a path relative to the plugin."""
+    inp = inp or {}
+    if name == "Skill":
+        skill = str(inp.get("skill") or "")
+        return ["skill:" + skill] if skill.startswith("plumb") else []
+    if name == "Read":
+        p = inp.get("file_path")
+        rel = _entry_rel(_resolve(str(p), cwd), plugin_dir) if p else None
+        return [rel] if rel else []
+    if name == "Bash":
+        found = []
+        for p in bash_words(str(inp.get("command") or ""), cwd):
+            rel = _entry_rel(p, plugin_dir)
+            if rel:
+                found.append(rel)
+        return found
+    return []
+
+
+def delegation(inp):
+    prompt = str((inp or {}).get("prompt") or "")
+    return {"type": (inp or {}).get("subagent_type") or "general-purpose", "model": (inp or {}).get("model") or None,
+            "worker_rules": WORKER_RULES in (prompt.splitlines() or [""])[0]}
+
+
+def score_stream(lines, case, plugin_dir, cwd=None):
+    """Score one run. `case` has due and checks; `plugin_dir` is the arm's plugin; `cwd` the run's
+    working directory (default: the one the init event reports). Reads the main session only."""
+    plugin_dir = os.path.realpath(plugin_dir)
+    opened, agents, texts, cost, card, plugin_path = [], [], [], None, False, None
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        kind = d.get("type")
+        if kind == "system":
+            if d.get("subtype") == "init":
+                cwd = cwd or d.get("cwd")
+                plugin_path = next((p.get("path") for p in d.get("plugins") or [] if p.get("name") == PLUGIN), None)
+            if "plumb session card" in json.dumps(d, ensure_ascii=False):
+                card = True
+        elif kind == "assistant" and not d.get("parent_tool_use_id"):
+            for b in (d.get("message") or {}).get("content") or []:
+                if b.get("type") == "text":
+                    texts.append(b.get("text") or "")
+                elif b.get("type") == "tool_use":
+                    name, inp = b.get("name"), b.get("input") or {}
+                    for o in opened_by(name, inp, plugin_dir, cwd or "/"):
+                        if o not in opened:
+                            opened.append(o)
+                    if name in ("Agent", "Task"):
+                        agents.append(delegation(inp))
+        elif kind == "result":
+            cost = d.get("total_cost_usd")
+            texts.append(d.get("result") or "")
+    text = "\n".join(texts)
+    due, checks = case.get("due") or "-", case.get("checks") or []
+    pb_open = [o for o in opened if not o.startswith("skill:") and os.path.basename(o) != "SKILL.md"]
+    skills = [o for o in opened if o.startswith("skill:")]
+    expect = None
+    if due != "-":
+        entry = any(o.startswith("playbooks/") and os.path.basename(o) == due for o in opened)
+        expect = "due"
+    elif "skipline" in checks:
+        entry, expect = not pb_open and not skills, "skip"
+    else:
+        entry = None
+    playbook_line, judge_line = line_value(PLAYBOOK_LINE, text), line_value(JUDGE_LINE, text)
+    doing = [a for a in agents if a["type"] in DELEGATE_TYPES]
+    return {
+        "due": due, "checks": checks, "expect": expect, "opened": opened, "entry": entry,
+        "delegates": (bool(doing) and all(a["model"] and a["worker_rules"] for a in doing)) if "delegates" in checks else None,
+        "judge": (judge_line is not None) if "judge" in checks else None,
+        "skipline": bool(playbook_line and re.match(r"skip\s*:", playbook_line, re.I)) if "skipline" in checks else None,
+        "playbook_line": playbook_line, "judge_line": judge_line, "agents": agents, "card": card,
+        "cost": cost, "plugin_path": plugin_path,
+    }
+
+
+def run_errors(row, plugin_dir):
+    """What makes a scored run unusable: no init event, another plugin, or no session card. Run mode and
+    --score both use this, so a rescored directory is judged the way the live run was."""
+    errors = []
+    if not row["plugin_path"]:
+        errors.append(f"the stream has no init event naming {PLUGIN}")
+    elif os.path.realpath(row["plugin_path"]) != os.path.realpath(plugin_dir):
+        errors.append(f"the session loaded {PLUGIN} from {row['plugin_path']}, not {plugin_dir}")
+    if not row["card"]:
+        errors.append("the main session got no session card (turn session.card on in the config)")
+    return errors
+
+
+# --- cases, summary, table ---------------------------------------------------------------------
+
+def load_cases(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        cases = list(csv.DictReader(f))
+    for c in cases:
+        raw = (c.get("checks") or "").strip()
+        c["checks"] = [] if raw in ("", "-") else [x.strip() for x in raw.split(";") if x.strip()]
+        bad = [x for x in c["checks"] if x not in CHECKS]
+        if bad:
+            raise ValueError(f"case {c.get('id')}: unknown check {', '.join(bad)} (one of {', '.join(CHECKS)})")
+        c["due"] = (c.get("due") or "-").strip()
+    return cases
+
+
+def _frac(rows, key, where=lambda r: True):
+    rs = [r[key] for r in rows if where(r) and r.get(key) is not None]
+    return (sum(1 for v in rs if v), len(rs))
+
+
+def summarize(rows):
+    """Per-arm counts as (passed, applicable) pairs, in the order arms first appear."""
+    out = {}
+    for arm in dict.fromkeys(r["arm"] for r in rows):
+        rs = [r for r in rows if r["arm"] == arm]
+        out[arm] = {
+            "runs": len(rs),
+            "entry_due": _frac(rs, "entry", lambda r: r["expect"] == "due"),
+            "entry_skip": _frac(rs, "entry", lambda r: r["expect"] == "skip"),
+            "delegates": _frac(rs, "delegates"), "judge": _frac(rs, "judge"), "skipline": _frac(rs, "skipline"),
+            "card": (sum(1 for r in rs if r["card"]), len(rs)),
+            "cost": round(sum(r.get("cost") or 0 for r in rs), 2),
+        }
+    return out
+
+
+def render_table(rows):
+    cols = [("arm", None), ("runs", "runs"), ("due-entry", "entry_due"), ("skip-entry", "entry_skip"),
+            ("delegates", "delegates"), ("judge", "judge"), ("skipline", "skipline"), ("card", "card"),
+            ("cost", "cost")]
+    body = []
+    for arm, s in summarize(rows).items():
+        cells = [arm, str(s["runs"])]
+        for _, k in cols[2:8]:
+            ok, n = s[k]
+            cells.append(f"{ok}/{n}" if n else "-")
+        cells.append(f"${s['cost']:.2f}")
+        body.append(cells)
+    widths = [max(len(c[0]), *(len(r[i]) for r in body)) for i, c in enumerate(cols)] if body else [len(c[0]) for c in cols]
+    fmt = lambda cells: "  ".join(c.ljust(w) for c, w in zip(cells, widths)).rstrip()
+    return "\n".join([fmt([c[0] for c in cols])] + [fmt(r) for r in body])
+
+
+def run_line(row):
+    def mark(v):
+        return "-" if v is None else ("ok" if v else "NG")
+    return (f"  {mark(row['entry']):3} {row['arm'] + '-' + row['id'] + '-' + str(row['rep']):<16} opened={','.join(row['opened']) or '-'} "
+            f"delegates={mark(row['delegates'])} judge={mark(row['judge'])} skipline={mark(row['skipline'])} "
+            f"card={mark(row['card'])} "
+            f"cost=${row.get('cost') or 0:.2f}")
+
+
+# --- rescoring a run directory -----------------------------------------------------------------
+
+def parse_arms(specs):
+    arms = {}
+    for s in specs:
+        name, sep, d = s.partition("=")
+        if not sep or not name or not d:
+            sys.exit(f"process-eval: --arm wants NAME=PLUGIN_DIR, got {s!r}")
+        if name in arms:
+            sys.exit(f"process-eval: --arm {name} given twice")
+        arms[name] = d
+    return arms
+
+
+def score_dir(out, arms, cases):
+    """Score every <arm>-<id>-<rep>.jsonl under `out`. The working directory is `<out>/repo-<name>` when
+    it exists, else the one the stream's init event reports."""
+    by_id = {c["id"]: c for c in cases}
+    rows = []
+    for f in sorted(Path(out).glob("*.jsonl")):
+        if f.name == "results.jsonl":
+            continue
+        arm, cid, rep = f.stem.rsplit("-", 2) if f.stem.count("-") >= 2 else (None, None, None)
+        if arm is None or cid not in by_id:
+            print(f"process-eval: skipping {f.name}: not <arm>-<case id>-<rep>.jsonl for a known case", file=sys.stderr)
+            continue
+        if arm not in arms:
+            sys.exit(f"process-eval: {f.name} belongs to arm {arm!r}, which has no --arm {arm}=<plugin dir>")
+        work = Path(out) / f"repo-{f.stem}"
+        row = score_stream(f.read_text(errors="ignore").splitlines(), by_id[cid], arms[arm],
+                           str(work) if work.is_dir() else None)
+        errors = run_errors(row, arms[arm])
+        rows.append({"arm": arm, "id": cid, "rep": rep, **row, **({"error": "; ".join(errors)} if errors else {})})
+    return rows
+
+
+# --- running -----------------------------------------------------------------------------------
+
+def prepare_workdir(fixture, work):
+    if work.exists():
+        shutil.rmtree(work)
+    shutil.copytree(fixture, work, ignore=shutil.ignore_patterns("__pycache__", ".git"))
+    for cmd in (["init", "-q"], ["add", "-A"],
+                ["-c", "user.name=plumb-process-eval", "-c", "user.email=eval@localhost", "commit", "-q", "-m", "init"]):
+        subprocess.run(["git", *cmd], cwd=work, check=True, stdout=subprocess.DEVNULL)
+
+
+def claude_command(prompt, plugin_dir, a):
+    cmd = ["claude", "-p", prompt, "--plugin-dir", plugin_dir, "--settings", DISABLE_INSTALLED]
+    if a.model:
+        cmd += ["--model", a.model]
+    if a.effort:
+        cmd += ["--effort", a.effort]
+    return cmd + ["--permission-mode", "auto", "--max-budget-usd", str(a.max_budget_usd), "--strict-mcp-config",
+                  "--output-format", "stream-json", "--verbose", "--include-hook-events"]
+
+
+def run_one(arm, plugin_dir, case, rep, a, out, abort):
+    if abort.is_set():
+        return None
+    tag = f"{arm}-{case['id']}-{rep}"
+    work = out / f"repo-{tag}"
+    prepare_workdir(Path(a.fixture), work)
+    started = time.time()
+    with open(out / f"{tag}.jsonl", "w") as raw, open(out / f"{tag}.err", "w") as err:
+        p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, stdin=subprocess.DEVNULL,
+                             stdout=raw, stderr=err, start_new_session=True)
+        try:
+            p.wait(timeout=a.timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+            p.wait()
+    lines = (out / f"{tag}.jsonl").read_text(errors="ignore").splitlines()
+    row = {"arm": arm, "id": case["id"], "rep": str(rep), **score_stream(lines, case, plugin_dir, str(work)),
+           "exit_code": p.returncode, "seconds": round(time.time() - started, 1)}
+    errors = run_errors(row, plugin_dir)
+    if errors:
+        abort.set()
+        row["error"] = "; ".join(errors)
+    elif p.returncode != 0:
+        row["error"] = f"claude exited {p.returncode} (see {tag}.err)"
+    return row
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--cases", default=str(ROOT / "evals/process/cases.csv"), help="CSV with id,prompt,due,checks")
+    ap.add_argument("--fixture", default=str(ROOT / "evals/process/fixture"), help="repository each run starts in (copied)")
+    ap.add_argument("--arm", action="append", default=[], metavar="NAME=DIR",
+                    help="an arm: a name and the plugin directory it loads; repeatable")
+    ap.add_argument("--reps", type=int, default=1, help="runs per case per arm")
+    ap.add_argument("--jobs", type=int, default=1, help="runs in parallel")
+    ap.add_argument("--model", default="opus", help="passed to claude -p (empty: the session default)")
+    ap.add_argument("--effort", default="high", help="passed to claude -p (empty: the session default)")
+    ap.add_argument("--max-budget-usd", type=float, default=4.0, help="per run, passed to claude -p")
+    ap.add_argument("--timeout", type=int, default=900, help="seconds per run")
+    ap.add_argument("--out", help="run directory for raw streams and results.jsonl; must hold no streams yet")
+    ap.add_argument("--only", help="comma-separated case ids")
+    ap.add_argument("--yes", action="store_true", help="start the runs; without it only the plan is printed")
+    ap.add_argument("--score", metavar="DIR", help="rescore the streams in DIR; starts no session")
+    a = ap.parse_args()
+
+    try:
+        cases = load_cases(a.cases)
+    except (OSError, ValueError) as e:
+        sys.exit(f"process-eval: cannot read --cases: {e}")
+    if a.only:
+        keep = set(a.only.split(","))
+        cases = [c for c in cases if c["id"] in keep]
+    if not cases:
+        sys.exit("process-eval: no cases")
+    arms = parse_arms(a.arm)
+    if not arms:
+        sys.exit("process-eval: give at least one --arm NAME=PLUGIN_DIR")
+
+    if a.score:
+        rows = score_dir(a.score, arms, cases)
+        if not rows:
+            sys.exit(f"process-eval: no streams to score in {a.score}")
+        for r in rows:
+            print(run_line(r))
+        print(render_table(rows))
+        errors = [r for r in rows if r.get("error")]
+        for r in errors:
+            print(f"  NG   {r['arm']}-{r['id']}-{r['rep']}: {r['error']}", file=sys.stderr)
+        sys.exit(1 if errors else 0)
+
+    if not a.out:
+        sys.exit("process-eval: --out is required to run")
+    if a.reps < 1 or a.jobs < 1:
+        sys.exit("process-eval: --reps and --jobs must be at least 1")
+    for name, d in arms.items():
+        if not (Path(d) / ".claude-plugin" / "plugin.json").is_file():
+            sys.exit(f"process-eval: arm {name}: {d} is not a plugin directory (no .claude-plugin/plugin.json)")
+    if not Path(a.fixture).is_dir():
+        sys.exit(f"process-eval: --fixture {a.fixture} is not a directory")
+    out = Path(a.out)
+    if any(p.name != "results.jsonl" for p in out.glob("*.jsonl")):
+        sys.exit(f"process-eval: {out} already holds streams; use a fresh --out so runs do not mix")
+
+    jobs = [(arm, d, c, rep) for arm, d in arms.items() for c in cases for rep in range(1, a.reps + 1)]
+    bound = len(jobs) * a.max_budget_usd
+    print(f"plan: {len(arms)} arm(s) x {len(cases)} case(s) x {a.reps} rep(s) = {len(jobs)} runs, {a.jobs} at a time")
+    for arm, d in arms.items():
+        print(f"  arm {arm}: {d}")
+    print(f"  cases: {', '.join(c['id'] for c in cases)}")
+    print(f"  claude -p: model {a.model or 'default'}, effort {a.effort or 'default'}, "
+          f"budget ${a.max_budget_usd:g} per run, timeout {a.timeout}s")
+    print(f"  session budget bound: {len(jobs)} runs x ${a.max_budget_usd:g} = ${bound:.2f}   out: {out}")
+    print("    each session's own --max-budget-usd only; what the sessions run (the configured judge, lanes) is not capped")
+    if not a.yes:
+        print("process-eval: not starting without --yes; each run is a real, paid session", file=sys.stderr)
+        sys.exit(2)
+    for tool in ("claude", "git"):
+        if not shutil.which(tool):
+            sys.exit(f"process-eval: {tool} is not on PATH")
+
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.jsonl").write_text("")
+    abort, lock, rows, errors = threading.Event(), threading.Lock(), [], []
+
+    def work(job):
+        row = run_one(*job[:4], a, out, abort)
+        if row is None:
+            return
+        with lock:
+            rows.append(row)
+            with open(out / "results.jsonl", "a") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            print(run_line(row), flush=True)
+            if row.get("error"):
+                errors.append(row["error"])
+                print(f"  NG   {row['arm']}-{row['id']}-{row['rep']}: {row['error']}", file=sys.stderr, flush=True)
+
+    with ThreadPoolExecutor(max_workers=a.jobs) as pool:
+        list(pool.map(work, jobs))
+    if rows:
+        print(render_table(rows))
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()

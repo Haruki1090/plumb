@@ -1,0 +1,95 @@
+# Evals
+
+Two commands measure plumb itself. Both start real, paid `claude -p` sessions, so neither runs in CI
+or in `scripts/selftest.sh`; the selftest runs their scorers on recorded streams.
+
+| Question | Command | Corpus |
+|---|---|---|
+| Does one skill fire on a prompt? | `plumb-trigger-eval` | `evals/<skill>/triggers.csv` |
+| What does a session do with the harness: which playbook it opens, whether it delegates with a model and the worker-rules line, whether the reply carries the `judge:` and `playbook:` lines? | `plumb-process-eval` | `evals/process/` |
+
+`plumb-trigger-eval` stops at the first tool that is not a `Skill` call. It cannot see a playbook
+read through `Read` or `Bash`, a delegation's `model`, or the two lines. `plumb-process-eval` runs
+each session to the end and reads all of that.
+
+## When to run the process eval
+
+Run it on the arm before the change and on the arm after, in one call, whenever a change can alter
+how sessions behave:
+
+- `scripts/session-card.py` or anything the card prints;
+- a skill `description`, or the router's tables and entry rule;
+- a playbook's opening steps.
+
+Merge on the comparison, not on one arm's numbers. A single run of a case says little; use at least
+`--reps 2`. The 2026-11-28 and 2026-11-29 card changes were each decided this way, and the comparison
+caught two regressions before they shipped: a card wording that stopped delegation, and a `judge:`
+line that dropped once a second line was added.
+
+## Running it
+
+Make a checkout of each version (for example `git worktree add`), then:
+
+```
+plumb-process-eval --arm main=/path/to/main --arm new=/path/to/new --reps 2 --jobs 3 --out /tmp/pe-1
+```
+
+Without `--yes` it prints the plan and the session budget bound (runs times `--max-budget-usd`) and
+exits 2 without starting a session. Add `--yes` to start. `--out` must be a fresh directory.
+
+Each run is a fresh copy of `evals/process/fixture/` (a small package with a planted off-by-one and
+its tests) made into a git repository, with the installed plumb disabled through `--settings`, so only
+the arm's `--plugin-dir` loads. The card is not forced on: the eval needs `session.card` on in the
+config (and `PLUMB_SESSION_CARD` not `off`). A run whose main session got no card, or whose session
+loaded plumb from any other directory, is an error row and stops the rest of the run. Defaults are
+`--model opus --effort high --max-budget-usd 4`.
+
+Raw streams are `<out>/<arm>-<case id>-<rep>.jsonl`, each run's working directory is
+`<out>/repo-<arm>-<case id>-<rep>`, and `<out>/results.jsonl` has one row per run. Streams hold
+absolute local paths: keep them out of the repository.
+
+To score streams again, or with a changed scorer, without a session:
+
+```
+plumb-process-eval --score /tmp/pe-1 --arm main=/path/to/main --arm new=/path/to/new
+```
+
+The arm directories name what counts as plumb's files. A relative path in a `Read` or `Bash` call is
+resolved against the run's working directory (`<out>/repo-...` when it exists, else the directory the
+stream's init event reports), and a `cd` in a command moves the directory the rest of that command
+runs in.
+
+## What it scores
+
+`evals/process/cases.csv` has `id,prompt,due,checks`. `due` is the playbook file a correct session
+opens, or `-` when none is due. `checks` is a `;`-separated list.
+
+- **Opened:** a `Skill` whose name starts with `plumb`, or a `Read` or `Bash` that names a path
+  inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`.
+  Only the main session counts.
+- **Entry:** on a due case, the due playbook was opened. On a `-` case with `skipline`, no playbook
+  or principle was opened and no plumb skill fired (reading `SKILL.md` is allowed). On a `-` case
+  without `skipline`, either way is fine and the entry is not scored.
+- `delegates`: at least one main-session `Agent` call of type `implementer` or `general-purpose`,
+  and every such call has a `model` and a prompt whose first line names `worker-rules.md`.
+- `judge`: the reply has a `judge:` line, either `judge: <result>` or `judge: skip: <reason>`.
+- `skipline`: the reply has a `playbook: skip: <reason>` line.
+
+`judge:` and `playbook:` lines are matched at the start of a line, after any quote, list, heading or
+number markup in any order, then bold or backtick. The table shows, per arm, passes over applicable
+runs for the due entry, the skip entry and each check, the runs that got the session card, and cost.
+`results.jsonl` has the rows behind it. The command exits 1 only when a run is an error: it failed to
+start, loaded another plugin, had no init event, or got no card. `--score` re-derives the same errors
+from the stream and exits 1 the same way. A low score never changes the exit code.
+
+## What a run costs
+
+The 2026-11-29 runs cost about $0.2 to $1.8 each; 11 runs on Opus at high effort cost about $6. The
+full corpus is six cases, so two arms with two reps is 24 runs, roughly $15. The dry run prints the
+session budget bound. It is each session's own `--max-budget-usd` times the runs and nothing more:
+spend by commands the sessions run (the configured judge, lanes) is not capped by it.
+
+## Not covered
+
+Real-transcript routing rates (needed versus fired, weekly) are the next step and will reuse this
+scorer's definition of opened.

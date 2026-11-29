@@ -1,0 +1,2 @@
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "cat playbooks/fixing-a-bug.md"}}]}}
+{"type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0.25}
