@@ -126,8 +126,9 @@ write(B, "s13-two-named", [
     card_hook("0.35.0"), human("a two step job"),
     say("playbook: fixing-a-bug.md\nlater\nplaybook: writing-tests.md"), read_pb("0.35.0"),
     tool("Edit", {"file_path": "/x"})])
-# S14: changed a file, no judge line (a prose mention is not a line).
-write(B, "s14-changed-no-judge", [human("edit it"), say("the judge is not here"), tool("Write", {"file_path": "/x", "content": "y"})])
+# S14: changed a file, no judge line: a key with no colon, a mid-line mention, a fenced format, a bare
+# `judge:` and a `judge: skip:` with no reason are none of them a judge line.
+write(B, "s14-changed-no-judge", [human("edit it"), say("judge line missing on purpose\nthe judge: is mid-line\n```\njudge: <model> - <one line>\n```\njudge:\njudge: skip:"), tool("Write", {"file_path": "/x", "content": "y"})])
 # S15: changed a file; the judge line is in a sidechain only, so it is not the main session's.
 write(B, "s15-judge-sidechain", [human("edit it"), tool("Edit", {"file_path": "/x"}), say(f"judge: {JUDGE_SECRET}", side=True)])
 # S16: a judge line but nothing changed or delegated: not in the denominator.

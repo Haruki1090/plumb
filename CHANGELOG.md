@@ -25,10 +25,10 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   only from the SessionStart hook's output, counts each session id once, and leaves out process-eval runs
   and sidechains. `plumb:retro`'s Numbers table gains an `Entry fired` row from it.
 - `plumb-entry-audit` also counts the judge line: how many sessions changed files or delegated, and how
-  many of those wrote a `judge:` line in the main session (counts only, never the line's text). The
-  judge-line rule and the rule that the matching playbook is read are now listed in
-  `docs/enforcement.tsv` as checked by that command, and `plumb:retro`'s `Entry fired` row names the
-  judge share.
+  many of those wrote a `judge:` line in the main session (counts only, never the line's text). A
+  line inside a fenced block, a bare `judge:` and a `judge: skip:` with no reason do not count.
+  `plumb:retro`'s `Entry fired` row names the judge share. The judge rule stays prose in
+  `docs/enforcement.tsv`: a count measures it but fails nothing.
 
 ### Fixed
 

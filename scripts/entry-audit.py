@@ -139,6 +139,27 @@ def git_commits(command):
     return False
 
 
+def unfenced_lines(texts):
+    """The lines of the assistant text outside fenced code blocks: a judge line shown as a format is not one."""
+    for text in texts:
+        fenced = False
+        for line in text.splitlines():
+            if line.lstrip().startswith(("```", "~~~")):
+                fenced = not fenced
+                continue
+            if not fenced:
+                yield line
+
+
+def judge_ok(value):
+    """A judge line names a result, or `skip:` with a reason; a bare `judge:` or `judge: skip:` is neither."""
+    if not value or value.startswith("<"):
+        return False
+    if value.lower().startswith("skip"):
+        return bool(value[4:].lstrip(" :").strip())
+    return True
+
+
 def first_word(value):
     # `fixing-a-bug.md（原因）` and `fixing-a-bug.md。` name fixing-a-bug.md: a .md name ends the word.
     m = re.match(r"[`*_'\"(\[<{]*([\w./-]+?\.md)(?![\w.-])", value.strip())
@@ -230,7 +251,7 @@ def read_session(path, since, until, eval_prompts):
         elif SKILL_NAME.match(word) and word not in named_skill:
             named_skill.append(word)
 
-    judge = any(line_value(JUDGE_LINE, text_line) is not None for text_line in "\n".join(texts).splitlines())
+    judge = any(judge_ok(line_value(JUDGE_LINE, t)) for t in unfenced_lines(texts))
 
     def was_opened(n):
         return n != OTHER and any(o.startswith("playbooks/") and os.path.basename(o) == n for o in opened)
