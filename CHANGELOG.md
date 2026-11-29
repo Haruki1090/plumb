@@ -23,8 +23,9 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
 - `plumb-process-eval` runs the cases in `evals/process/` against one or more plugin checkouts, each
   in a fresh copy of a small fixture repository, and scores what the session did: which playbook it
   opened (or that it opened none when none was due), whether it delegated with a model and the
-  worker-rules line, and the `judge:` and `playbook:` lines. It prints the run count and the
-  worst-case cost and starts nothing without `--yes`; `--score <dir>` rescores saved streams. The
+  worker-rules line, the `judge:` and `playbook:` lines, and whether the card arrived. A run without
+  the card or with the wrong plugin is an error. It prints the run count and the session budget bound
+  (spend by commands a session runs is outside it) and starts nothing without `--yes`; `--score <dir>` rescores saved streams. The
   scorer's tests run in `scripts/selftest.sh` on recorded streams. See `docs/evals.md`.
 
 ## [0.33.0] - 2026-11-26
