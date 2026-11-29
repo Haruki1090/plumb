@@ -20,7 +20,7 @@ is an error row, as is one that loaded another plugin or has no init event.
 Scoring is a pure function over a stream (score_stream) and needs no model: --score DIR rescores a
 run directory of <arm>-<id>-<rep>.jsonl streams without starting anything.
 """
-import argparse, csv, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time
+import argparse, csv, glob, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -63,9 +63,16 @@ def _entry_rel(path, plugin_dir):
 
 
 def bash_words(command, cwd):
-    """Every word of a command resolved to a path in the directory it ran in. `cd` moves that directory."""
+    """Every word of a command resolved to a path in the directory it ran in, with whether the shell would
+    expand it as a glob (it is not quoted). `cd` moves that directory."""
     cur = cwd
+    env = {}
     for seg in re.split(r"&&|\|\||[;|\n]", command):
+        # `P=/x; cat $P/playbooks/a.md` reads /x/playbooks/a.md: plain assignments carry to later
+        # segments, and $P or ${P} is replaced before the words are split.
+        seg = re.sub(r"\$\{(\w+)\}|\$(\w+)", lambda m: env.get(m.group(1) or m.group(2), m.group(0)), seg)
+        for name, value in re.findall(r"(?:^|\s)(?:export\s+)?([A-Za-z_]\w*)=(\S+)", seg):
+            env[name] = value.strip("'\"")
         try:
             words = shlex.split(seg)
         except ValueError:
@@ -78,10 +85,12 @@ def bash_words(command, cwd):
             if len(words) > 1 and words[1] != "-":
                 cur = _resolve(words[1], cur)
             continue
+        # The shell expands a glob only outside quotes: `grep 'playbooks/*.md'` is a pattern, not files.
+        bare = re.sub(r"'[^']*'|\"[^\"]*\"", " ", seg).split()
         for w in words:
-            yield _resolve(w, cur)
+            yield _resolve(w, cur), w in bare
             if "=" in w:
-                yield _resolve(w.split("=", 1)[1], cur)
+                yield _resolve(w.split("=", 1)[1], cur), False
 
 
 def opened_by(name, inp, plugin_dir, cwd):
@@ -96,10 +105,19 @@ def opened_by(name, inp, plugin_dir, cwd):
         return [rel] if rel else []
     if name == "Bash":
         found = []
-        for p in bash_words(str(inp.get("command") or ""), cwd):
-            rel = _entry_rel(p, plugin_dir)
-            if rel:
-                found.append(rel)
+        for p, bare in bash_words(str(inp.get("command") or ""), cwd):
+            # A glob counts as the files it matches; one that matches nothing on disk counts as
+            # itself, so a skip is never passed by reading `playbooks/*.md`. A quoted glob is a
+            # pattern and names nothing.
+            if re.search(r"[*?\[]", p) and not bare:
+                continue
+            names = sorted(glob.glob(p)) or [p] if re.search(r"[*?\[]", p) else [p]
+            for name in names:
+                rel = _entry_rel(name, plugin_dir)
+                # A command word is a file only when it names one: `wc` or `-l` after `cd` into
+                # playbooks/ is not a playbook.
+                if rel and (rel.endswith(".md") or re.search(r"[*?\[]", rel)):
+                    found.append(rel)
         return found
     return []
 
@@ -166,7 +184,7 @@ def score_stream(lines, case, plugin_dir, cwd=None):
 
 
 def run_errors(row, plugin_dir):
-    """What makes a scored run unusable: no init event, another plugin, or no session card. Run mode and
+    """What makes a scored run unusable: no init event, another plugin, no session card, or no result. Run mode and
     --score both use this, so a rescored directory is judged the way the live run was."""
     errors = []
     if not row["plugin_path"]:
@@ -175,6 +193,8 @@ def run_errors(row, plugin_dir):
         errors.append(f"the session loaded {PLUGIN} from {row['plugin_path']}, not {plugin_dir}")
     if not row["card"]:
         errors.append("the main session got no session card (turn session.card on in the config)")
+    if row["cost"] is None:
+        errors.append("the stream has no result event (the session timed out or was killed)")
     return errors
 
 
@@ -203,11 +223,12 @@ def summarize(rows):
     out = {}
     for arm in dict.fromkeys(r["arm"] for r in rows):
         rs = [r for r in rows if r["arm"] == arm]
+        good = [r for r in rs if not r.get("error")]  # an unusable run is reported, never scored as a miss
         out[arm] = {
-            "runs": len(rs),
-            "entry_due": _frac(rs, "entry", lambda r: r["expect"] == "due"),
-            "entry_skip": _frac(rs, "entry", lambda r: r["expect"] == "skip"),
-            "delegates": _frac(rs, "delegates"), "judge": _frac(rs, "judge"), "skipline": _frac(rs, "skipline"),
+            "runs": len(rs), "errors": len(rs) - len(good),
+            "entry_due": _frac(good, "entry", lambda r: r["expect"] == "due"),
+            "entry_skip": _frac(good, "entry", lambda r: r["expect"] == "skip"),
+            "delegates": _frac(good, "delegates"), "judge": _frac(good, "judge"), "skipline": _frac(good, "skipline"),
             "card": (sum(1 for r in rs if r["card"]), len(rs)),
             "cost": round(sum(r.get("cost") or 0 for r in rs), 2),
         }
@@ -220,7 +241,7 @@ def render_table(rows):
             ("cost", "cost")]
     body = []
     for arm, s in summarize(rows).items():
-        cells = [arm, str(s["runs"])]
+        cells = [arm, str(s["runs"]) + (f" ({s['errors']} error)" if s["errors"] else "")]
         for _, k in cols[2:8]:
             ok, n = s[k]
             cells.append(f"{ok}/{n}" if n else "-")
@@ -307,9 +328,11 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     with open(out / f"{tag}.jsonl", "w") as raw, open(out / f"{tag}.err", "w") as err:
         p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, stdin=subprocess.DEVNULL,
                              stdout=raw, stderr=err, start_new_session=True)
+        timed_out = False
         try:
             p.wait(timeout=a.timeout)
         except subprocess.TimeoutExpired:
+            timed_out = True
             try:
                 os.killpg(p.pid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
@@ -319,11 +342,16 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     row = {"arm": arm, "id": case["id"], "rep": str(rep), **score_stream(lines, case, plugin_dir, str(work)),
            "exit_code": p.returncode, "seconds": round(time.time() - started, 1)}
     errors = run_errors(row, plugin_dir)
-    if errors:
+    # A wrong plugin or a missing card spoils every run, so the rest stop. A missing result or a failed
+    # exit spoils only this run. A session killed at the timeout after it wrote its result (a background
+    # agent was still running) is scored, and the row says it timed out.
+    if any("no result event" not in e for e in errors):
         abort.set()
+    if p.returncode and not (timed_out and row["cost"] is not None):
+        errors.append(f"claude exited {p.returncode} (see {tag}.err)")
+    if errors:
         row["error"] = "; ".join(errors)
-    elif p.returncode != 0:
-        row["error"] = f"claude exited {p.returncode} (see {tag}.err)"
+    row["timed_out"] = timed_out
     return row
 
 

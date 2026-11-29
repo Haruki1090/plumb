@@ -5,3 +5,6 @@ bug,tests が落ちているので、原因を調べて直してください。,
 recur,前にも直したはずの合計のずれがまた出ていて、テストが落ちています。なぜ再発したのかも含めて直してください。,fixing-a-bug.md,judge
 tiny,README の Tests の行の下に「Python 3.11 以上で動きます。」と一行書き足してください。,-,skipline
 feat,"parse_amount に負の値（""-300円"" や ""▲300""）と全角数字（""１，２００円""）の対応を追加して、テストも足してください。設計は任せます。",-,delegates;judge
+perf,合計の計算が遅いので速くしてほしい。どこが遅いかも調べて。,perf-issue.md,judge
+plan,予算機能の形は決まった（カテゴリごとの月の上限、超えたら警告）。別のエージェントが実装できる手順に落として。コードはまだ書かないで。,writing-a-plan.md,-
+useplumb,plumb で進めて: ledgerkit の合計にカテゴリ別の小計を足したい。,shaping-the-work.md,delegates;judge

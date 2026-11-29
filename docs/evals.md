@@ -65,8 +65,11 @@ runs in.
 opens, or `-` when none is due. `checks` is a `;`-separated list.
 
 - **Opened:** a `Skill` whose name starts with `plumb`, or a `Read` or `Bash` that names a path
-  inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`.
-  Only the main session counts.
+  inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`. In
+  a `Bash` command only a word naming a `.md` file counts, so `wc` or `-l` after `cd playbooks` does
+  not; an unquoted glob counts as the files it matches, or as itself when it matches none, and a
+  quoted one is a pattern and counts as nothing. A plain `NAME=value` earlier in the command is
+  substituted for `$NAME` and `${NAME}`. Only the main session counts.
 - **Entry:** on a due case, the due playbook was opened. On a `-` case with `skipline`, no playbook
   or principle was opened and no plumb skill fired (reading `SKILL.md` is allowed). On a `-` case
   without `skipline`, either way is fine and the entry is not scored.
@@ -78,14 +81,50 @@ opens, or `-` when none is due. `checks` is a `;`-separated list.
 `judge:` and `playbook:` lines are matched at the start of a line, after any quote, list, heading or
 number markup in any order, then bold or backtick. The table shows, per arm, passes over applicable
 runs for the due entry, the skip entry and each check, the runs that got the session card, and cost.
-`results.jsonl` has the rows behind it. The command exits 1 only when a run is an error: it failed to
-start, loaded another plugin, had no init event, or got no card. `--score` re-derives the same errors
-from the stream and exits 1 the same way. A low score never changes the exit code.
+`results.jsonl` has the rows behind it. The command exits 1 only when a run is an error. A session
+that loaded another plugin, had no init event or got no card stops the remaining runs. A session
+with no result event, or one that exited non-zero, is an error for that run alone. A session killed
+at the timeout after it wrote its result (a background agent was still running) is scored, with
+`timed_out` on its row. Runs with an error are counted in `runs` and left out of every fraction but `card`.
+`--score` re-derives the errors it can see in a stream (the exit code is not in it) and exits 1 the
+same way. A low score never changes the exit code.
+
+## The cases
+
+Six cases reach the playbooks the card names in one hop: `shape`, `inv`, `bug`, `recur`, `tiny`
+(a skip, no playbook due) and `feat` (delegation, no playbook due). Three more were added with the
+thin router comparison below. `perf` and `plan` are due a playbook the card does not name, so they
+reach it only through the router; `useplumb` asks for plumb by name:
+
+- `perf`: a slow total to speed up and locate; due `perf-issue.md`, checks `judge`.
+- `plan`: an approved budget design to turn into steps another agent can run, no code yet; due
+  `writing-a-plan.md`, no checks.
+- `useplumb`: a request to go ahead with plumb on a feature to add; due `shaping-the-work.md`, checks `delegates`
+  and `judge`. The session loads the router through the skill.
+
+## What it has measured
+
+2026-11-29, a router cut to an index of triggers (about 6,000 bytes against 14,500), two arms, the
+nine cases, two reps, and two more reps of `plan` after one `plan` session was killed at the timeout:
+
+| | Router as shipped | Index of triggers |
+|---|---|---|
+| Due entry | 13/15 | 14/16 |
+| Skip entry | 2/2 | 2/2 |
+| `delegates` | 4/6 | 5/6 |
+| `judge` | 9/12 | 10/12 |
+| Cost, 20 sessions | $14.03 | $18.70 |
+
+Neither arm opened `perf-issue.md` for `perf` (0/2 each). Both opened `writing-a-plan.md` in every
+scored `plan` session, and the index cost more there: $2.19 a session against $1.62. The index was not
+shipped: it gained nothing on entry and cost more, against a bar of no worse at no more than $0.10 a
+session.
 
 ## What a run costs
 
 The 2026-11-29 runs cost about $0.2 to $1.8 each; 11 runs on Opus at high effort cost about $6. The
-full corpus is six cases, so two arms with two reps is 24 runs, roughly $15. The dry run prints the
+full corpus is nine cases, so two arms with two reps is 36 runs; the comparison below averaged $0.82 a
+session, about $30. The dry run prints the
 session budget bound. It is each session's own `--max-budget-usd` times the runs and nothing more:
 spend by commands the sessions run (the configured judge, lanes) is not capped by it.
 

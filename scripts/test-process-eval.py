@@ -22,6 +22,20 @@ def score(name, due="-", checks=(), cwd=None):
 assert score("bash-cat")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("bash-cat-relative")["opened"] == ["playbooks/investigation.md"]
 assert score("bash-cd-then-relative")["opened"] == ["playbooks/shaping-the-work.md"]
+glob_tiny = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": "cat /plugin/playbooks/*.md"}}]}})], {"due": "-", "checks": ["skipline"]}, PLUGIN, "/")
+assert glob_tiny["opened"] == ["playbooks/*.md"] and glob_tiny["entry"] is False, glob_tiny
+real = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": f"cat {root}/playbooks/perf-*.md"}}]}})], {"due": "perf-issue.md", "checks": []}, str(root), "/")
+assert real["opened"] == ["playbooks/perf-issue.md"] and real["entry"] is True, real
+var = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": "P=/plugin; cat $P/playbooks/writing-a-plan.md; cat ${P}/principles/prove-it-works.md"}}]}})],
+    {"due": "writing-a-plan.md", "checks": []}, PLUGIN, "/")
+assert var["opened"] == ["playbooks/writing-a-plan.md", "principles/prove-it-works.md"] and var["entry"] is True, var
+quoted = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": "cd /plugin && grep -rn 'playbooks/*.md' docs/"}}]}})], {"due": "-", "checks": ["skipline"]}, PLUGIN, "/")
+assert quoted["opened"] == [] and quoted["entry"] is True, quoted
+assert score("bash-cd-then-words")["opened"] == ["playbooks/shaping-the-work.md", "playbooks/*.md"], score("bash-cd-then-words")["opened"]
 assert score("read-playbook")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("read-router-only")["opened"] == ["SKILL.md"]
 assert score("skill-plumb")["opened"] == ["skill:plumb:verify"]
@@ -84,6 +98,7 @@ assert errors("bash-cat") == [] and errors("lines-plain") == []
 assert len(errors("no-init")) == 2 and "no init event" in errors("no-init")[0] and "no session card" in errors("no-init")[1]
 assert len(errors("no-card")) == 1 and "no session card" in errors("no-card")[0] and "session.card" in errors("no-card")[0]
 assert len(errors("wrong-plugin")) == 1 and "loaded plumb from /other-plugin, not /plugin" in errors("wrong-plugin")[0]
+assert errors("no-result") == ["the stream has no result event (the session timed out or was killed)"], errors("no-result")
 assert run_errors(score("bash-cat"), "/plugin-other") and run_errors(score("bash-cat"), "/plugin/")==[]
 
 # Recorded streams stay synthetic: no home path, name, email address or session URL.
@@ -94,13 +109,15 @@ for f in sorted(streams.glob("*.jsonl")):
         assert not leaks.search(line), f"{f.name}:{n} holds a path, address or session link: {leaks.search(line).group(0)}"
 assert len(list(streams.glob("*.jsonl"))) >= 15 and sum(f.stat().st_size for f in streams.glob("*")) < 150_000
 
-# The case file: the six cases of the 2026-11-29 A/B.
+# The case file: the six cases of the 2026-11-29 A/B, and three that reach the router.
 cases = load_cases(root / "evals/process/cases.csv")
 got = {c["id"]: (c["due"], c["checks"]) for c in cases}
 assert got == {
     "shape": ("shaping-the-work.md", ["delegates", "judge"]), "inv": ("investigation.md", []),
     "bug": ("fixing-a-bug.md", ["judge"]), "recur": ("fixing-a-bug.md", ["judge"]),
     "tiny": ("-", ["skipline"]), "feat": ("-", ["delegates", "judge"]),
+    "perf": ("perf-issue.md", ["judge"]), "plan": ("writing-a-plan.md", []),
+    "useplumb": ("shaping-the-work.md", ["delegates", "judge"]),
 }, got
 assert all(c["prompt"].strip() for c in cases)
 with tempfile.TemporaryDirectory() as t:
@@ -129,6 +146,10 @@ for arm, name, due, checks in [("a", "bash-cat", "fixing-a-bug.md", ["judge"]), 
 s = summarize(rows)
 assert s["a"]["entry_due"] == (1, 2) and s["a"]["entry_skip"] == (1, 1) and s["a"]["judge"] == (0, 2), s
 assert s["b"]["entry_due"] == (0, 0) and s["b"]["delegates"] == (1, 1), s
+# A row with an error is counted in runs and errors, never as a miss.
+broken = summarize(rows + [{"arm": "a", "id": "x", "rep": "1", "error": "no result", **score("bash-cat", "investigation.md", ["judge"])}])
+assert broken["a"]["runs"] == 4 and broken["a"]["errors"] == 1 and broken["a"]["entry_due"] == (1, 2), broken
+assert "4 (1 error)" in mod["render_table"](rows + [{"arm": "a", "id": "x", "rep": "1", "error": "e", **score("bash-cat")}])
 table = mod["render_table"](rows)
 assert table.splitlines()[0].split() == ["arm", "runs", "due-entry", "skip-entry", "delegates", "judge", "skipline", "card", "cost"], table
 assert s["a"]["card"] == (3, 3), s
@@ -195,7 +216,11 @@ if os.environ.get("STUB_CARD", "1") == "1":
     print(json.dumps({{"type": "system", "subtype": "hook_response", "output": "plumb session card: routes"}}))
 print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "tool_use", "name": "Bash",
       "input": {{"command": "cat " + plug + "/playbooks/fixing-a-bug.md"}}}}]}}}}))
-print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_usd": 0.5}}))
+if os.environ.get("STUB_RESULT", "1") == "1":
+    print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_usd": 0.5}}))
+sys.stdout.flush()
+import time; time.sleep(int(os.environ.get("STUB_SLEEP", "0")))
+sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 """)
     stub.chmod(0o755)
     arms = []
@@ -236,6 +261,24 @@ print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_
     nocard = dict(env, STUB_CARD="0")
     p = subprocess.run(base + ["--out", str(t / "nocard"), "--yes"], capture_output=True, text=True, env=nocard)
     assert p.returncode == 1 and "no session card" in p.stderr and "session.card" in p.stderr, (p.returncode, p.stderr)
+    # No result event, or a failed exit, is an error for that run alone: every run still happens.
+    for knob, word in (({"STUB_RESULT": "0"}, "no result event"), ({"STUB_EXIT": "1"}, "claude exited 1")):
+        n_before = len(calls.read_text().splitlines())
+        d = t / ("err" + word.split()[-1])
+        p = subprocess.run(base + ["--out", str(d), "--yes"], capture_output=True, text=True, env=dict(env, **knob))
+        assert p.returncode == 1 and word in p.stderr, (knob, p.returncode, p.stderr)
+        assert len(calls.read_text().splitlines()) - n_before == 8, "one bad session does not stop the rest"
+        assert "4 (4 error)" in p.stdout, p.stdout
+        rows_ = [json.loads(x) for x in (d / "results.jsonl").read_text().splitlines()]
+        assert len(rows_) == 8 and all(word in r["error"] and r["timed_out"] is False for r in rows_), rows_
+    # Killed at the timeout after it wrote its result: scored, not an error, and the row says so.
+    slow = dict(env, STUB_SLEEP="30")
+    d = t / "slow"
+    p = subprocess.run(tool + arms[:2] + ["--only", "bug", "--reps", "1", "--timeout", "2", "--out", str(d), "--yes"],
+                       capture_output=True, text=True, env=slow)
+    rows_ = [json.loads(x) for x in (d / "results.jsonl").read_text().splitlines()]
+    assert p.returncode == 0 and len(rows_) == 1 and rows_[0]["timed_out"] is True and not rows_[0].get("error"), (p.stderr, rows_)
+    assert rows_[0]["entry"] is True, rows_
     # The same directory cannot be run into twice.
     p = subprocess.run(base + ["--out", str(t / "real"), "--yes"], capture_output=True, text=True, env=env)
     assert p.returncode != 0 and "fresh --out" in p.stderr, p.stderr
