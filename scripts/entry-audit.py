@@ -3,12 +3,14 @@
 
 process-eval measures the entry on fixed prompts in a fixture repository. This reads the owner's own
 sessions: the `playbook: <file>` or `playbook: skip: <reason>` line each session wrote, and whether the
-playbook it named was opened in the same session. Nothing is judged about whether the named playbook was
-the right one.
+playbook it named was opened in the same session, and whether a session that changed files or delegated
+wrote a `judge:` line. Nothing is judged about whether the named playbook was the right one or the judge
+line says anything true.
 
 Read-only, no network, nothing written. Prints counts, playbook file names, plumb versions and session
-ids; never prompt text, assistant text, file contents or paths outside the plugin. The line regex and the
-rules for what counts as opening plumb are process-eval.py's, imported, not copied.
+ids; never prompt text, assistant text (a judge line's text included), file contents or paths outside the
+plugin. The line regexes and the rules for what counts as opening plumb are process-eval.py's, imported,
+not copied.
 """
 import argparse, glob, json, os, re, runpy, shlex, sys
 from collections import Counter
@@ -17,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 pe = runpy.run_path(str(ROOT / "scripts" / "process-eval.py"))
-PLAYBOOK_LINE, line_value, opened_by, load_cases = pe["PLAYBOOK_LINE"], pe["line_value"], pe["opened_by"], pe["load_cases"]
+PLAYBOOK_LINE, JUDGE_LINE, line_value, opened_by, load_cases = pe["PLAYBOOK_LINE"], pe["JUDGE_LINE"], pe["line_value"], pe["opened_by"], pe["load_cases"]
 
 CHANGE_TOOLS = ("Edit", "Write", "NotebookEdit")
 DELEGATE_TOOLS = ("Agent", "Task")
@@ -43,6 +45,8 @@ ROWS = (
     ("skipped", "skipped"),
     ("skipped_changed", "skipped, then changed files or delegated"),
     ("no_line", "no line"),
+    ("changed", "changed files or delegated"),
+    ("judge", "  with a judge line"),
 )
 
 
@@ -226,6 +230,8 @@ def read_session(path, since, until, eval_prompts):
         elif SKILL_NAME.match(word) and word not in named_skill:
             named_skill.append(word)
 
+    judge = any(line_value(JUDGE_LINE, text_line) is not None for text_line in "\n".join(texts).splitlines())
+
     def was_opened(n):
         return n != OTHER and any(o.startswith("playbooks/") and os.path.basename(o) == n for o in opened)
 
@@ -246,6 +252,8 @@ def read_session(path, since, until, eval_prompts):
         "no_line": (changed or delegated) and not any_line,
         "changed": changed,
         "delegated": delegated,
+        "worked": changed or delegated,
+        "judge": judge,
     }, None
 
 
@@ -274,6 +282,8 @@ def column(sessions):
         "skipped": sum(s["skipped"] for s in sessions),
         "skipped_changed": sum(s["skipped_changed"] for s in sessions),
         "no_line": sum(s["no_line"] for s in sessions),
+        "changed": sum(s["worked"] for s in sessions),
+        "judge": sum(s["worked"] and s["judge"] for s in sessions),
         "not_opened_files": dict(sorted(not_opened.items(), key=lambda kv: (-kv[1], kv[0]))),
         "not_opened_sessions": [s["id"] for s in sessions if s["not_opened"]],
         "no_line_sessions": [s["id"] for s in sessions if s["no_line"]],
@@ -295,6 +305,8 @@ def cell(col, key):
     n = col[key]
     if key == "sessions":
         return str(n)
+    if key == "judge":
+        return f"{n}/{col['changed']}"
     text = f"{n}/{col['sessions']}"
     return text + f" ({n}/{col['named']} named)" if key == "named_opened" else text
 

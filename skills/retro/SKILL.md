@@ -130,7 +130,7 @@ when it changes only Markdown. A record with no linked closing change counts as 
 | Failures (agent-failure), by layer | | |
 | Recurring review findings (same mechanism, 2 or more) | | |
 | Corrections encoded: check / sentence | | |
-| Entry fired (named and opened / named; no line) | | |
+| Entry fired (named and opened / named; no line; judge line / changed) | | |
 | Unknown: attribution / cost / failure code | | |
 | Coverage (pending exports, store) | | |
 

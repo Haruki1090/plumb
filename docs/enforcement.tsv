@@ -46,10 +46,10 @@ The environment plumb's documents describe is checked on this machine.	skills/do
 A landed change that a later pull request fixed is counted as rework.	docs/ledger.md#Landed changes and the rework rate	command	plumb-ledger
 Every claim in a report is marked measured, inferred or guessed.	SKILL.md#Apply only the relevant workflow	prose	-
 A check the agent could run itself is run and its output reported, not handed to the owner.	SKILL.md#Apply only the relevant workflow	prose	-
-Non-trivial work keeps one visible judge line: the review ran, or skip with a reason, and a skip is not independent verification.	SKILL.md#Apply only the relevant workflow	prose	-
+Non-trivial work keeps one visible judge line: the review ran, or skip with a reason, and a skip is not independent verification.	SKILL.md#Apply only the relevant workflow	command	plumb-entry-audit
 A playbook never authorizes external publication or messages.	SKILL.md#Apply only the relevant workflow	prose	-
 A plan or review gate the owner asked for is never skipped.	SKILL.md#Apply only the relevant workflow	prose	-
-The matching playbook is read in full before the work starts.	SKILL.md#The playbook index	prose	-
+The matching playbook is read in full before the work starts.	SKILL.md#The playbook index	command	plumb-entry-audit
 A principle is read in full before it is applied.	SKILL.md#The principle index	prose	-
 A lead run stops at a ready pull request unless the owner named another line.	skills/lead/SKILL.md#Authorization and the stop line	prose	-
 A lead run merges only when the base branch's contract lists production branches and all four conditions hold at the head merged.	skills/lead/SKILL.md#Authorization and the stop line	prose	-
