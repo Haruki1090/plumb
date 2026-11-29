@@ -20,7 +20,7 @@ is an error row, as is one that loaded another plugin or has no init event.
 Scoring is a pure function over a stream (score_stream) and needs no model: --score DIR rescores a
 run directory of <arm>-<id>-<rep>.jsonl streams without starting anything.
 """
-import argparse, csv, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time
+import argparse, csv, glob, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -97,11 +97,15 @@ def opened_by(name, inp, plugin_dir, cwd):
     if name == "Bash":
         found = []
         for p in bash_words(str(inp.get("command") or ""), cwd):
-            rel = _entry_rel(p, plugin_dir)
-            # A command word is a file only when it names one: `wc`, `-l` or a glob after `cd` into
-            # playbooks/ is not a playbook.
-            if rel and rel.endswith(".md") and not re.search(r"[*?\[]", rel):
-                found.append(rel)
+            # A glob counts as the files it matches; one that matches nothing on disk counts as
+            # itself, so a skip is never passed by reading `playbooks/*.md`.
+            names = sorted(glob.glob(p)) or [p] if re.search(r"[*?\[]", p) else [p]
+            for name in names:
+                rel = _entry_rel(name, plugin_dir)
+                # A command word is a file only when it names one: `wc` or `-l` after `cd` into
+                # playbooks/ is not a playbook.
+                if rel and (rel.endswith(".md") or re.search(r"[*?\[]", rel)):
+                    found.append(rel)
         return found
     return []
 
@@ -312,9 +316,11 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     with open(out / f"{tag}.jsonl", "w") as raw, open(out / f"{tag}.err", "w") as err:
         p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, stdin=subprocess.DEVNULL,
                              stdout=raw, stderr=err, start_new_session=True)
+        timed_out = False
         try:
             p.wait(timeout=a.timeout)
         except subprocess.TimeoutExpired:
+            timed_out = True
             try:
                 os.killpg(p.pid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
@@ -324,13 +330,16 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     row = {"arm": arm, "id": case["id"], "rep": str(rep), **score_stream(lines, case, plugin_dir, str(work)),
            "exit_code": p.returncode, "seconds": round(time.time() - started, 1)}
     errors = run_errors(row, plugin_dir)
-    # A wrong plugin or a missing card spoils every run, so the rest stop. A timeout spoils only this
-    # run. A session that wrote its result and then exited non-zero (killed at the timeout while a
-    # background agent ran) is still scored; its exit code is kept on the row.
+    # A wrong plugin or a missing card spoils every run, so the rest stop. A missing result or a failed
+    # exit spoils only this run. A session killed at the timeout after it wrote its result (a background
+    # agent was still running) is scored, and the row says it timed out.
     if any("no result event" not in e for e in errors):
         abort.set()
+    if p.returncode and not (timed_out and row["cost"] is not None):
+        errors.append(f"claude exited {p.returncode} (see {tag}.err)")
     if errors:
-        row["error"] = "; ".join(errors + ([f"claude exited {p.returncode} (see {tag}.err)"] if p.returncode else []))
+        row["error"] = "; ".join(errors)
+    row["timed_out"] = timed_out
     return row
 
 

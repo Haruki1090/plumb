@@ -22,7 +22,13 @@ def score(name, due="-", checks=(), cwd=None):
 assert score("bash-cat")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("bash-cat-relative")["opened"] == ["playbooks/investigation.md"]
 assert score("bash-cd-then-relative")["opened"] == ["playbooks/shaping-the-work.md"]
-assert score("bash-cd-then-words")["opened"] == ["playbooks/shaping-the-work.md"], score("bash-cd-then-words")["opened"]
+glob_tiny = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": "cat /plugin/playbooks/*.md"}}]}})], {"due": "-", "checks": ["skipline"]}, PLUGIN, "/")
+assert glob_tiny["opened"] == ["playbooks/*.md"] and glob_tiny["entry"] is False, glob_tiny
+real = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": f"cat {root}/playbooks/perf-*.md"}}]}})], {"due": "perf-issue.md", "checks": []}, str(root), "/")
+assert real["opened"] == ["playbooks/perf-issue.md"] and real["entry"] is True, real
+assert score("bash-cd-then-words")["opened"] == ["playbooks/shaping-the-work.md", "playbooks/*.md"], score("bash-cd-then-words")["opened"]
 assert score("read-playbook")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("read-router-only")["opened"] == ["SKILL.md"]
 assert score("skill-plumb")["opened"] == ["skill:plumb:verify"]
@@ -133,6 +139,10 @@ for arm, name, due, checks in [("a", "bash-cat", "fixing-a-bug.md", ["judge"]), 
 s = summarize(rows)
 assert s["a"]["entry_due"] == (1, 2) and s["a"]["entry_skip"] == (1, 1) and s["a"]["judge"] == (0, 2), s
 assert s["b"]["entry_due"] == (0, 0) and s["b"]["delegates"] == (1, 1), s
+# A row with an error is counted in runs and errors, never as a miss.
+broken = summarize(rows + [{"arm": "a", "id": "x", "rep": "1", "error": "no result", **score("bash-cat", "investigation.md", ["judge"])}])
+assert broken["a"]["runs"] == 4 and broken["a"]["errors"] == 1 and broken["a"]["entry_due"] == (1, 2), broken
+assert "4 (1 error)" in mod["render_table"](rows + [{"arm": "a", "id": "x", "rep": "1", "error": "e", **score("bash-cat")}])
 table = mod["render_table"](rows)
 assert table.splitlines()[0].split() == ["arm", "runs", "due-entry", "skip-entry", "delegates", "judge", "skipline", "card", "cost"], table
 assert s["a"]["card"] == (3, 3), s
@@ -199,7 +209,9 @@ if os.environ.get("STUB_CARD", "1") == "1":
     print(json.dumps({{"type": "system", "subtype": "hook_response", "output": "plumb session card: routes"}}))
 print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "tool_use", "name": "Bash",
       "input": {{"command": "cat " + plug + "/playbooks/fixing-a-bug.md"}}}}]}}}}))
-print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_usd": 0.5}}))
+if os.environ.get("STUB_RESULT", "1") == "1":
+    print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_usd": 0.5}}))
+sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 """)
     stub.chmod(0o755)
     arms = []
@@ -240,6 +252,16 @@ print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_
     nocard = dict(env, STUB_CARD="0")
     p = subprocess.run(base + ["--out", str(t / "nocard"), "--yes"], capture_output=True, text=True, env=nocard)
     assert p.returncode == 1 and "no session card" in p.stderr and "session.card" in p.stderr, (p.returncode, p.stderr)
+    # No result event, or a failed exit, is an error for that run alone: every run still happens.
+    for knob, word in (({"STUB_RESULT": "0"}, "no result event"), ({"STUB_EXIT": "1"}, "claude exited 1")):
+        n_before = len(calls.read_text().splitlines())
+        d = t / ("err" + word.split()[-1])
+        p = subprocess.run(base + ["--out", str(d), "--yes"], capture_output=True, text=True, env=dict(env, **knob))
+        assert p.returncode == 1 and word in p.stderr, (knob, p.returncode, p.stderr)
+        assert len(calls.read_text().splitlines()) - n_before == 8, "one bad session does not stop the rest"
+        assert "4 (4 error)" in p.stdout, p.stdout
+        rows_ = [json.loads(x) for x in (d / "results.jsonl").read_text().splitlines()]
+        assert len(rows_) == 8 and all(word in r["error"] and r["timed_out"] is False for r in rows_), rows_
     # The same directory cannot be run into twice.
     p = subprocess.run(base + ["--out", str(t / "real"), "--yes"], capture_output=True, text=True, env=env)
     assert p.returncode != 0 and "fresh --out" in p.stderr, p.stderr

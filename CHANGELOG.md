@@ -23,16 +23,17 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   two or more goes into a new `Recurring` section of the report and on to `plumb:failure-to-rule`.
   `plumb:retro`'s Numbers table counts recurring review findings and how many corrections ended in a
   check rather than a sentence, and its proposals prefer the check.
-- Three process eval cases reach the router rather than the card's list: `perf` (due
-  `perf-issue.md`), `plan` (due `writing-a-plan.md`) and `useplumb` (asks to go ahead with plumb, due
+- Three process eval cases: `perf` (due `perf-issue.md`) and `plan` (due `writing-a-plan.md`) are
+  due playbooks the card does not name, and `useplumb` asks for plumb by name (due
   `shaping-the-work.md`). `docs/evals.md` records the first comparison they were used for.
 
 ### Fixed
 
-- `plumb-process-eval` no longer counts the words of a command run inside `playbooks/` (`wc`, `-l`,
-  a glob) as opened playbooks. A session with no result event (killed at the timeout) is an error for
-  that run alone, and runs with an error are left out of the scored fractions; the table shows how
-  many there were.
+- `plumb-process-eval` no longer counts the words of a command run inside `playbooks/` (`wc`, `-l`)
+  as opened playbooks, and counts a glob as the files it matches. A session with no result event is
+  an error for that run alone, as a non-zero exit already was; one killed at the timeout after it
+  wrote its result is scored. Runs with an error are left out of the scored fractions, and the table
+  shows how many there were.
 
 ## [0.34.0] - 2026-11-29
 
