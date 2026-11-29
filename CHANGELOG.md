@@ -38,6 +38,8 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   an error for that run alone, as a non-zero exit already was; one killed at the timeout after it
   wrote its result is scored. Runs with an error are left out of the scored fractions, and the table
   shows how many there were.
+- `selftest` shows a failing suite's own `NG` lines (or its last 15 lines) under its `NG` line, instead of
+  discarding them; a flaky failure used to leave no record of which assertion failed.
 
 ## [0.35.0] - 2026-11-29
 
