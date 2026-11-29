@@ -23,9 +23,13 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   two or more goes into a new `Recurring` section of the report and on to `plumb:failure-to-rule`.
   `plumb:retro`'s Numbers table counts recurring review findings and how many corrections ended in a
   check rather than a sentence, and its proposals prefer the check.
-- Three process eval cases: `perf` (due `perf-issue.md`) and `plan` (due `writing-a-plan.md`) are
-  due playbooks the card does not name, and `useplumb` asks for plumb by name (due
+- Three process eval cases: `perf` (due `perf-issue.md`) and `plan` (due `writing-a-plan.md`) were
+  due playbooks the card did not name, and `useplumb` asks for plumb by name (due
   `shaping-the-work.md`). `docs/evals.md` records the first comparison they were used for.
+- The session card names two more playbooks: `perf-issue.md` for one slow thing to find and make
+  faster, and `writing-a-plan.md` for turning an approved design into steps another agent can run.
+  Measured against the card without them, three runs each: `perf` opened its playbook 3 of 3 against
+  0 of 3, `plan` 3 of 3 on both, and `bug` and `tiny` were unchanged at lower total cost.
 
 ### Fixed
 
