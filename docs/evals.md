@@ -65,10 +65,10 @@ runs in.
 opens, or `-` when none is due. `checks` is a `;`-separated list.
 
 - **Opened:** a `Skill` whose name starts with `plumb`, or a `Read` or `Bash` that names a path
-  inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`.
-  In a `Bash` command only a word naming a `.md` file counts, so `wc` or `-l` after `cd playbooks`
-  does not; a glob counts as the files it matches, or as itself when it matches none. Only the main
-  session counts.
+  inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`. In
+  a `Bash` command only a word naming a `.md` file counts, so `wc` or `-l` after `cd playbooks` does
+  not; an unquoted glob counts as the files it matches, or as itself when it matches none, and a
+  quoted one is a pattern and counts as nothing. Only the main session counts.
 - **Entry:** on a due case, the due playbook was opened. On a `-` case with `skipline`, no playbook
   or principle was opened and no plumb skill fired (reading `SKILL.md` is allowed). On a `-` case
   without `skipline`, either way is fine and the entry is not scored.
@@ -84,7 +84,7 @@ runs for the due entry, the skip entry and each check, the runs that got the ses
 that loaded another plugin, had no init event or got no card stops the remaining runs. A session
 with no result event, or one that exited non-zero, is an error for that run alone. A session killed
 at the timeout after it wrote its result (a background agent was still running) is scored, with
-`timed_out` on its row. Runs with an error are counted in `runs` and left out of every fraction.
+`timed_out` on its row. Runs with an error are counted in `runs` and left out of every fraction but `card`.
 `--score` re-derives the errors it can see in a stream (the exit code is not in it) and exits 1 the
 same way. A low score never changes the exit code.
 

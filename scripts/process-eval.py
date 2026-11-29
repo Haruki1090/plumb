@@ -63,7 +63,8 @@ def _entry_rel(path, plugin_dir):
 
 
 def bash_words(command, cwd):
-    """Every word of a command resolved to a path in the directory it ran in. `cd` moves that directory."""
+    """Every word of a command resolved to a path in the directory it ran in, with whether the shell would
+    expand it as a glob (it is not quoted). `cd` moves that directory."""
     cur = cwd
     for seg in re.split(r"&&|\|\||[;|\n]", command):
         try:
@@ -78,10 +79,12 @@ def bash_words(command, cwd):
             if len(words) > 1 and words[1] != "-":
                 cur = _resolve(words[1], cur)
             continue
+        # The shell expands a glob only outside quotes: `grep 'playbooks/*.md'` is a pattern, not files.
+        bare = re.sub(r"'[^']*'|\"[^\"]*\"", " ", seg).split()
         for w in words:
-            yield _resolve(w, cur)
+            yield _resolve(w, cur), w in bare
             if "=" in w:
-                yield _resolve(w.split("=", 1)[1], cur)
+                yield _resolve(w.split("=", 1)[1], cur), False
 
 
 def opened_by(name, inp, plugin_dir, cwd):
@@ -96,9 +99,12 @@ def opened_by(name, inp, plugin_dir, cwd):
         return [rel] if rel else []
     if name == "Bash":
         found = []
-        for p in bash_words(str(inp.get("command") or ""), cwd):
+        for p, bare in bash_words(str(inp.get("command") or ""), cwd):
             # A glob counts as the files it matches; one that matches nothing on disk counts as
-            # itself, so a skip is never passed by reading `playbooks/*.md`.
+            # itself, so a skip is never passed by reading `playbooks/*.md`. A quoted glob is a
+            # pattern and names nothing.
+            if re.search(r"[*?\[]", p) and not bare:
+                continue
             names = sorted(glob.glob(p)) or [p] if re.search(r"[*?\[]", p) else [p]
             for name in names:
                 rel = _entry_rel(name, plugin_dir)

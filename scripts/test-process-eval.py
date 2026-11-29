@@ -28,6 +28,9 @@ assert glob_tiny["opened"] == ["playbooks/*.md"] and glob_tiny["entry"] is False
 real = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
     "input": {"command": f"cat {root}/playbooks/perf-*.md"}}]}})], {"due": "perf-issue.md", "checks": []}, str(root), "/")
 assert real["opened"] == ["playbooks/perf-issue.md"] and real["entry"] is True, real
+quoted = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": "cd /plugin && grep -rn 'playbooks/*.md' docs/"}}]}})], {"due": "-", "checks": ["skipline"]}, PLUGIN, "/")
+assert quoted["opened"] == [] and quoted["entry"] is True, quoted
 assert score("bash-cd-then-words")["opened"] == ["playbooks/shaping-the-work.md", "playbooks/*.md"], score("bash-cd-then-words")["opened"]
 assert score("read-playbook")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("read-router-only")["opened"] == ["SKILL.md"]
@@ -211,6 +214,8 @@ print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "tool
       "input": {{"command": "cat " + plug + "/playbooks/fixing-a-bug.md"}}}}]}}}}))
 if os.environ.get("STUB_RESULT", "1") == "1":
     print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_usd": 0.5}}))
+sys.stdout.flush()
+import time; time.sleep(int(os.environ.get("STUB_SLEEP", "0")))
 sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 """)
     stub.chmod(0o755)
@@ -262,6 +267,14 @@ sys.exit(int(os.environ.get("STUB_EXIT", "0")))
         assert "4 (4 error)" in p.stdout, p.stdout
         rows_ = [json.loads(x) for x in (d / "results.jsonl").read_text().splitlines()]
         assert len(rows_) == 8 and all(word in r["error"] and r["timed_out"] is False for r in rows_), rows_
+    # Killed at the timeout after it wrote its result: scored, not an error, and the row says so.
+    slow = dict(env, STUB_SLEEP="30")
+    d = t / "slow"
+    p = subprocess.run(tool + arms[:2] + ["--only", "bug", "--reps", "1", "--timeout", "2", "--out", str(d), "--yes"],
+                       capture_output=True, text=True, env=slow)
+    rows_ = [json.loads(x) for x in (d / "results.jsonl").read_text().splitlines()]
+    assert p.returncode == 0 and len(rows_) == 1 and rows_[0]["timed_out"] is True and not rows_[0].get("error"), (p.stderr, rows_)
+    assert rows_[0]["entry"] is True, rows_
     # The same directory cannot be run into twice.
     p = subprocess.run(base + ["--out", str(t / "real"), "--yes"], capture_output=True, text=True, env=env)
     assert p.returncode != 0 and "fresh --out" in p.stderr, p.stderr
