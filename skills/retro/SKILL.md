@@ -104,6 +104,9 @@ for a CI rule, that it reaches everyone and is the repository owners' call. Run 
 `plumb-decision-log`; this skill does not grow its own experiments. Working a failure out in detail
 is `plumb:failure-to-rule`.
 
+Prefer a proposal that moves a correction from a sentence to a check (an API change, a CI rule, a
+hook or a script). When a sentence is the only option, say why.
+
 ## 4. Write `review.md`
 
 ```markdown
@@ -119,6 +122,8 @@ is `plumb:failure-to-rule`.
 | Reworked within the window (cohort) | | |
 | Cohort changes with a readable Fixes-PR line | | |
 | Failures (agent-failure), by layer | | |
+| Recurring review findings (same mechanism, 2 or more) | | |
+| Corrections encoded: check / sentence | | |
 | Unknown: attribution / cost / failure code | | |
 | Coverage (pending exports, store) | | |
 
