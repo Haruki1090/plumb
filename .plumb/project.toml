@@ -1,0 +1,23 @@
+schema = 1
+
+[repo]
+base_branch = "main"
+production_branches = ["main"]
+
+[rework]
+required_authors = ["Haruki1090"]
+lookahead_days = 7
+
+[ledger]
+timezone = "Asia/Tokyo"
+classify = [
+  { glob = "skills/**", class = "skills" },
+  { glob = "playbooks/**", class = "corpus" },
+  { glob = "principles/**", class = "corpus" },
+  { glob = "SKILL.md", class = "corpus" },
+  { glob = "scripts/**", class = "tooling" },
+  { glob = "bin/**", class = "tooling" },
+  { glob = "hooks/**", class = "tooling" },
+  { glob = "evals/**", class = "evals" },
+  { glob = "docs/**", class = "docs" },
+]
