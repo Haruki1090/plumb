@@ -82,10 +82,39 @@ runs for the due entry, the skip entry and each check, the runs that got the ses
 start, loaded another plugin, had no init event, or got no card. `--score` re-derives the same errors
 from the stream and exits 1 the same way. A low score never changes the exit code.
 
+## The cases
+
+Six cases reach the playbooks the card names in one hop: `shape`, `inv`, `bug`, `recur`, `tiny`
+(a skip, no playbook due) and `feat` (delegation, no playbook due). Three reach the router instead
+of the card's list:
+
+- `perf`: a slow total to speed up and locate; due `perf-issue.md`, checks `judge`.
+- `plan`: an approved budget design to turn into steps another agent can run, no code yet; due
+  `writing-a-plan.md`, no checks.
+- `useplumb`: "plumb で進めて" with a feature to add; due `shaping-the-work.md`, checks `delegates`
+  and `judge`. The session loads the router through the skill.
+
+## What it has measured
+
+2026-11-29, a router cut to an index of triggers (about 6,000 bytes against 14,500), two arms, the
+nine cases, two reps, and two more reps of `plan` after one `plan` session was killed at the timeout:
+
+| | Router as shipped | Index of triggers |
+|---|---|---|
+| Due entry | 12/15 | 13/16 |
+| Skip entry | 2/2 | 2/2 |
+| `delegates` | 4/6 | 5/6 |
+| `judge` | 9/12 | 10/12 |
+| Cost, 20 sessions | $14.03 | $18.70 |
+
+Neither arm opened `perf-issue.md` for `perf` (0/2 each). The index cost more in `plan`, where it
+opened `writing-a-plan.md` more often (3 of 4 against 2 of 3). The index was not shipped: it gained
+nothing on entry and cost more, against a bar of no worse at no more than $0.10 a session.
+
 ## What a run costs
 
 The 2026-11-29 runs cost about $0.2 to $1.8 each; 11 runs on Opus at high effort cost about $6. The
-full corpus is six cases, so two arms with two reps is 24 runs, roughly $15. The dry run prints the
+full corpus is nine cases, so two arms with two reps is 36 runs, roughly $22. The dry run prints the
 session budget bound. It is each session's own `--max-budget-usd` times the runs and nothing more:
 spend by commands the sessions run (the configured judge, lanes) is not capped by it.
 

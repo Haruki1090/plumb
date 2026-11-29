@@ -98,7 +98,9 @@ def opened_by(name, inp, plugin_dir, cwd):
         found = []
         for p in bash_words(str(inp.get("command") or ""), cwd):
             rel = _entry_rel(p, plugin_dir)
-            if rel:
+            # A command word is a file only when it names one: `wc`, `-l` or a glob after `cd` into
+            # playbooks/ is not a playbook.
+            if rel and rel.endswith(".md") and not re.search(r"[*?\[]", rel):
                 found.append(rel)
         return found
     return []
@@ -166,7 +168,7 @@ def score_stream(lines, case, plugin_dir, cwd=None):
 
 
 def run_errors(row, plugin_dir):
-    """What makes a scored run unusable: no init event, another plugin, or no session card. Run mode and
+    """What makes a scored run unusable: no init event, another plugin, no session card, or no result. Run mode and
     --score both use this, so a rescored directory is judged the way the live run was."""
     errors = []
     if not row["plugin_path"]:
@@ -175,6 +177,8 @@ def run_errors(row, plugin_dir):
         errors.append(f"the session loaded {PLUGIN} from {row['plugin_path']}, not {plugin_dir}")
     if not row["card"]:
         errors.append("the main session got no session card (turn session.card on in the config)")
+    if row["cost"] is None:
+        errors.append("the stream has no result event (the session timed out or was killed)")
     return errors
 
 
@@ -203,11 +207,12 @@ def summarize(rows):
     out = {}
     for arm in dict.fromkeys(r["arm"] for r in rows):
         rs = [r for r in rows if r["arm"] == arm]
+        good = [r for r in rs if not r.get("error")]  # an unusable run is reported, never scored as a miss
         out[arm] = {
-            "runs": len(rs),
-            "entry_due": _frac(rs, "entry", lambda r: r["expect"] == "due"),
-            "entry_skip": _frac(rs, "entry", lambda r: r["expect"] == "skip"),
-            "delegates": _frac(rs, "delegates"), "judge": _frac(rs, "judge"), "skipline": _frac(rs, "skipline"),
+            "runs": len(rs), "errors": len(rs) - len(good),
+            "entry_due": _frac(good, "entry", lambda r: r["expect"] == "due"),
+            "entry_skip": _frac(good, "entry", lambda r: r["expect"] == "skip"),
+            "delegates": _frac(good, "delegates"), "judge": _frac(good, "judge"), "skipline": _frac(good, "skipline"),
             "card": (sum(1 for r in rs if r["card"]), len(rs)),
             "cost": round(sum(r.get("cost") or 0 for r in rs), 2),
         }
@@ -220,7 +225,7 @@ def render_table(rows):
             ("cost", "cost")]
     body = []
     for arm, s in summarize(rows).items():
-        cells = [arm, str(s["runs"])]
+        cells = [arm, str(s["runs"]) + (f" ({s['errors']} error)" if s["errors"] else "")]
         for _, k in cols[2:8]:
             ok, n = s[k]
             cells.append(f"{ok}/{n}" if n else "-")
@@ -319,11 +324,13 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     row = {"arm": arm, "id": case["id"], "rep": str(rep), **score_stream(lines, case, plugin_dir, str(work)),
            "exit_code": p.returncode, "seconds": round(time.time() - started, 1)}
     errors = run_errors(row, plugin_dir)
-    if errors:
+    # A wrong plugin or a missing card spoils every run, so the rest stop. A timeout spoils only this
+    # run. A session that wrote its result and then exited non-zero (killed at the timeout while a
+    # background agent ran) is still scored; its exit code is kept on the row.
+    if any("no result event" not in e for e in errors):
         abort.set()
-        row["error"] = "; ".join(errors)
-    elif p.returncode != 0:
-        row["error"] = f"claude exited {p.returncode} (see {tag}.err)"
+    if errors:
+        row["error"] = "; ".join(errors + ([f"claude exited {p.returncode} (see {tag}.err)"] if p.returncode else []))
     return row
 
 

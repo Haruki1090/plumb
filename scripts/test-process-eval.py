@@ -22,6 +22,7 @@ def score(name, due="-", checks=(), cwd=None):
 assert score("bash-cat")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("bash-cat-relative")["opened"] == ["playbooks/investigation.md"]
 assert score("bash-cd-then-relative")["opened"] == ["playbooks/shaping-the-work.md"]
+assert score("bash-cd-then-words")["opened"] == ["playbooks/shaping-the-work.md"], score("bash-cd-then-words")["opened"]
 assert score("read-playbook")["opened"] == ["playbooks/fixing-a-bug.md"]
 assert score("read-router-only")["opened"] == ["SKILL.md"]
 assert score("skill-plumb")["opened"] == ["skill:plumb:verify"]
@@ -84,6 +85,7 @@ assert errors("bash-cat") == [] and errors("lines-plain") == []
 assert len(errors("no-init")) == 2 and "no init event" in errors("no-init")[0] and "no session card" in errors("no-init")[1]
 assert len(errors("no-card")) == 1 and "no session card" in errors("no-card")[0] and "session.card" in errors("no-card")[0]
 assert len(errors("wrong-plugin")) == 1 and "loaded plumb from /other-plugin, not /plugin" in errors("wrong-plugin")[0]
+assert errors("no-result") == ["the stream has no result event (the session timed out or was killed)"], errors("no-result")
 assert run_errors(score("bash-cat"), "/plugin-other") and run_errors(score("bash-cat"), "/plugin/")==[]
 
 # Recorded streams stay synthetic: no home path, name, email address or session URL.
@@ -94,13 +96,15 @@ for f in sorted(streams.glob("*.jsonl")):
         assert not leaks.search(line), f"{f.name}:{n} holds a path, address or session link: {leaks.search(line).group(0)}"
 assert len(list(streams.glob("*.jsonl"))) >= 15 and sum(f.stat().st_size for f in streams.glob("*")) < 150_000
 
-# The case file: the six cases of the 2026-11-29 A/B.
+# The case file: the six cases of the 2026-11-29 A/B, and three that reach the router.
 cases = load_cases(root / "evals/process/cases.csv")
 got = {c["id"]: (c["due"], c["checks"]) for c in cases}
 assert got == {
     "shape": ("shaping-the-work.md", ["delegates", "judge"]), "inv": ("investigation.md", []),
     "bug": ("fixing-a-bug.md", ["judge"]), "recur": ("fixing-a-bug.md", ["judge"]),
     "tiny": ("-", ["skipline"]), "feat": ("-", ["delegates", "judge"]),
+    "perf": ("perf-issue.md", ["judge"]), "plan": ("writing-a-plan.md", []),
+    "useplumb": ("shaping-the-work.md", ["delegates", "judge"]),
 }, got
 assert all(c["prompt"].strip() for c in cases)
 with tempfile.TemporaryDirectory() as t:

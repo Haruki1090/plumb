@@ -1,0 +1,3 @@
+{"type": "system", "subtype": "init", "cwd": "/work/repo", "plugins": [{"name": "plumb", "path": "/plugin"}]}
+{"type": "system", "subtype": "hook_response", "output": "plumb session card: entry rule and routes"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "cat /plugin/playbooks/fixing-a-bug.md"}}]}}
