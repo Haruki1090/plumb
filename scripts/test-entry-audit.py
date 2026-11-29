@@ -50,7 +50,7 @@ def card_hook(version, ts=IN_PERIOD):
 
 
 def card_system(version):
-    return rec("system", subtype="info", content=f"plumb session card (plumb {version}; built from the config)")
+    return rec("system", subtype="hook_response", output=f"plumb session card (plumb {version}; built from the config)")
 
 
 def read_pb(version, name="fixing-a-bug.md"):
@@ -244,16 +244,28 @@ assert list(c) == ["1.2.3", "all"] and c["all"]["card"] == 1, c
 c = one("f1-pathver", [human("hi"), say("playbook: fixing-a-bug.md"), tool("Read", {"file_path": str(cache.parent / "UNIQUE-QUOTED" / "playbooks/fixing-a-bug.md")})])["columns"]
 assert list(c) == ["unknown", "all"], c
 
+# The real hook record: stdout is JSON whose additionalContext holds the card; a system record of
+# another subtype that carries the line (a scheduled prompt, a summary) is not the card.
+real = json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                   "additionalContext": "plumb session card (plumb 0.35.0; built from x).\nIf a brief"}})
+c = one("f1-json", [hook(real), human("hi"), say("ok")])["columns"]
+assert list(c) == ["0.35.0", "all"] and c["all"]["card"] == 1, c
+c = one("f1-system", [rec("system", subtype="scheduled_task_fire", prompt="plumb session card (plumb 7.7.7; x"),
+                      human("hi"), say("ok")])["columns"]
+assert list(c) == ["unknown", "all"] and c["all"]["card"] == 0, c
+
 # 2. The named file is the first word after `playbook:`; a later .md is part of the goal.
 for line in ("playbook: fixing-a-bug.md - fix it and note it in CHANGELOG.md", "playbook: `fixing-a-bug.md`, then CHANGELOG.md",
-             "**playbook:** playbooks/fixing-a-bug.md: also README.md"):
+             "**playbook:** playbooks/fixing-a-bug.md: also README.md", "playbook: fixing-a-bug.md（原因を直す）",
+             "playbook: fixing-a-bug.md。原因を直す"):
     c = one("f2", [human("hi"), say(line), read_pb("0.35.0")])["columns"]["all"]
     assert (c["named"], c["named_opened"], c["named_not_opened"], c["not_opened_files"]) == (1, 1, 0, {}), (line, c)
 
 # 3. `git commit` counts as a command, not as any words of another command or with --dry-run.
 git_commits = runpy.run_path(script)["git_commits"]
 for yes in ("git commit -m x", "git add . && git commit -m 'a; b'", "cd x; git -C /r commit", "git -c user.name=a commit -m x",
-            "FOO=1 git commit -am y", "(git commit)", "git add a | cat\ngit commit"):
+            "FOO=1 git commit -am y", "(git commit)", "git add a | cat\ngit commit", "sudo git commit -m x",
+            "env GIT_DIR=x git commit -m x", "git commit -n -m x"):
     assert git_commits(yes), yes
 for no in ("git log --grep commit", "git config commit.template", "git commit --dry-run", "echo 'git commit'", 'echo "git commit"',
            "git status && git diff commit", "grep -rn commit .", "git commit-tree abc", ""):

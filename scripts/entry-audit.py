@@ -95,11 +95,19 @@ def hook_card(d):
         if not isinstance(a, dict) or not str(a.get("type") or "").startswith("hook_") or a.get("hookEvent") != "SessionStart":
             return False, None
         source = [v for k, v in a.items() if k != "command"]
-    elif kind == "system":
+    elif kind == "system" and d.get("subtype") == "hook_response":
         source = [v for k, v in d.items() if k != "command"]
     else:
         return False, None
+    texts = []
     for text in strings(source):
+        texts.append(text)
+        # The hook's stdout is JSON: {"hookSpecificOutput": {"additionalContext": "plumb session card ..."}}.
+        try:
+            texts.extend(strings(json.loads(text)))
+        except (ValueError, TypeError):
+            pass
+    for text in texts:
         m = CARD_LINE.search(text)
         if m:
             return True, m.group(1).strip() if VERSION.fullmatch(m.group(1).strip()) else None
@@ -115,7 +123,7 @@ def git_commits(command):
             words = seg.split()
         words = [w.strip("(){}") for w in words]
         words = [w for w in words if w]
-        while words and re.fullmatch(r"[A-Za-z_]\w*=\S*", words[0]):
+        while words and (re.fullmatch(r"[A-Za-z_]\w*=\S*", words[0]) or words[0] in ("sudo", "env", "command")):
             words.pop(0)
         if not words or words[0] != "git":
             continue
@@ -128,7 +136,9 @@ def git_commits(command):
 
 
 def first_word(value):
-    return (value.split() or [""])[0].strip(FIRST_WORD_EDGES)
+    # `fixing-a-bug.md（原因）` and `fixing-a-bug.md。` name fixing-a-bug.md: a .md name ends the word.
+    m = re.match(r"[`*_'\"(\[<{]*([\w./-]+?\.md)(?![\w.-])", value.strip())
+    return m.group(1) if m else (value.split() or [""])[0].strip(FIRST_WORD_EDGES)
 
 
 def read_session(path, since, until, eval_prompts):
