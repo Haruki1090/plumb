@@ -1524,6 +1524,9 @@ if command -v python3 >/dev/null 2>&1; then
   python3 -B "$root/scripts/test-process-eval.py" >/dev/null \
     && ok "process eval: opened, entry, delegation and the judge and playbook lines on recorded streams, rescoring, dry run, stub runs" \
     || ng "process eval (run scripts/test-process-eval.py)"
+  python3 -B "$root/scripts/test-entry-audit.py" >/dev/null \
+    && ok "entry audit: every table row, version detection, eval and sidechain skips, --json, and no prompt text or foreign path on stdout" \
+    || ng "entry audit (run scripts/test-entry-audit.py)"
 fi
 
 if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then

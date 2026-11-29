@@ -30,6 +30,11 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   faster, and `writing-a-plan.md` for turning an approved design into steps another agent can run.
   Measured against the card without them, three runs each: `perf` opened its playbook 3 of 3 against
   0 of 3, `plan` 3 of 3 on both, and `bug` and `tiny` were unchanged at lower total cost.
+- `plumb-entry-audit --since <date>` reads this machine's Claude Code transcripts and prints, per plumb
+  version, how often the entry fired in real sessions: the `playbook:` line, whether the named playbook
+  was opened, skips followed by edits or delegation, and sessions that changed files with no line at
+  all. It prints counts, playbook file names and session ids only, never prompt text, and leaves out
+  process-eval runs and sidechains. `plumb:retro`'s Numbers table gains an `Entry fired` row from it.
 
 ### Fixed
 

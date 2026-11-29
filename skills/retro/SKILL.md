@@ -46,6 +46,8 @@ plumb-ledger failures --repo <owner/name> --since "$SINCE" --until "$UNTIL" --js
 lets it move a request made on the base branch, or before the branch existed, to the one landed
 pull request its cloud session produced; the README says how many it moved and how many it left.
 Read the tables rather than reprinting them: the review cites a task by its pull request number.
+`Entry fired` comes from `plumb-entry-audit --since "$SINCE" --until "$UNTIL"` on the owner's machine; in a
+cloud session the transcripts are absent, so the row reads `not read: no local transcripts` under step 0's rule.
 
 Changes run from 14 days before the period to today: the cohort is still only what landed in the
 period (`rework` bounds it), but a fix that landed after the period and inside its look-ahead window
@@ -128,6 +130,7 @@ when it changes only Markdown. A record with no linked closing change counts as 
 | Failures (agent-failure), by layer | | |
 | Recurring review findings (same mechanism, 2 or more) | | |
 | Corrections encoded: check / sentence | | |
+| Entry fired (named and opened / named; no line) | | |
 | Unknown: attribution / cost / failure code | | |
 | Coverage (pending exports, store) | | |
 
