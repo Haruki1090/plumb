@@ -2,7 +2,7 @@
 """Regression suite for entry-audit.py on synthetic transcripts in a temporary directory: every table row,
 the eval-prompt skip, the sidechain skip, version detection, --json, and that no prompt text, assistant
 text or path outside the plugin reaches stdout. Reads no real transcript."""
-import csv, json, os, re, subprocess, sys, tempfile
+import csv, json, os, re, runpy, subprocess, sys, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -57,8 +57,8 @@ def read_pb(version, name="fixing-a-bug.md"):
     return tool("Read", {"file_path": str(cache / version / "playbooks" / name)})
 
 
-def write(projects, sid, records):
-    d = work / projects / "-some-project"
+def write(projects, sid, records, proj="-some-project"):
+    d = work / projects / proj
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{sid}.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n")
 
@@ -92,8 +92,9 @@ write(A, "s4-no-line", [
 write(A, "s5-skip-only", [card_hook("0.34.0"), human("what is this"), say("- playbook: skip: a question")])
 # S6: no card; version from the cache path it opened (a Bash cat with a ~ free absolute path); named and opened.
 write(A, "s6-path-version", [
-    human("another bug"), say("playbook: fixing-a-bug.md"),
+    human(f"another bug\nplumb session card (plumb 9.9.9-{PROMPT_SECRET}; quoted by a person"), say("playbook: fixing-a-bug.md"),
     tool("Bash", {"command": f"cat {cache / '0.33.0' / 'playbooks' / 'fixing-a-bug.md'}"})])
+# (S6's prompt quotes the card: that is a person's text, not the hook's output, so the version stays the path's.)
 # S7: an eval run: its first human message is a process-eval prompt.
 write(A, "s7-eval", [card_hook("0.35.0"), human(EVAL_PROMPT + " extra"), say("playbook: fixing-a-bug.md"), read_pb("0.35.0")])
 # S8: nothing in the main session; a sidechain edits and writes a playbook line. No version anywhere.
@@ -209,6 +210,72 @@ for bad in ([], ["--since", "nope"], ["--since", "2026-11-22", "--until", "2026-
             ["--since", "2026-11-22", "--projects-dir", str(work / "missing")]):
     assert run(*bad).returncode == 2, bad
 assert run("--help").returncode == 0
+
+# --- the review's five defects: each is its own small projects directory ---
+def one(name, records, sid="only", extra=()):
+    write(name, sid, records)
+    for more_sid, more_records, proj in extra:
+        write(name, more_sid, more_records, proj)
+    r = run("--since", "2026-11-22", "--until", "2026-11-30", "--projects-dir", str(work / name), "--json")
+    assert r.returncode == 0, r.stderr
+    for secret in (PROMPT_SECRET, ASSISTANT_SECRET, "UNIQUE-QUOTED"):
+        assert secret not in r.stdout, (name, secret)
+    return json.loads(r.stdout)
+
+
+def hook(text, event="SessionStart", kind="hook_success"):
+    return rec("attachment", attachment={"type": kind, "hookEvent": event, "stdout": text})
+
+
+# 1. The card is the SessionStart hook's output and nothing else; its version is X.Y.Z or unknown.
+c = one("f1-off", [hook("plumb session card is off (session.card off)"), human("hi"), say("ok")])["columns"]
+assert list(c) == ["unknown", "all"] and c["all"]["card"] == 0, c
+c = one("f1-quoted", [human("plumb session card (plumb 9.9.9-UNIQUE-QUOTED; x"), say("ok")])["columns"]
+assert list(c) == ["unknown", "all"] and c["all"]["card"] == 0, c
+c = one("f1-user-attachment", [rec("attachment", attachment={"type": "queued_command", "prompt": "plumb session card (plumb 1.2.3; x"}),
+                               human("hi")])["columns"]
+assert c["all"]["card"] == 0, c
+c = one("f1-pretool", [hook("plumb session card (plumb 1.2.3; x", event="PreToolUse"), human("hi")])["columns"]
+assert c["all"]["card"] == 0 and list(c) == ["unknown", "all"], c
+c = one("f1-rc", [hook("noise\nplumb session card (plumb 1.2.3-UNIQUE-QUOTED; x"), human("hi")])["columns"]
+assert list(c) == ["unknown", "all"] and c["all"]["card"] == 1, c
+c = one("f1-ok", [hook("noise\nplumb session card (plumb 1.2.3; x"), human("hi")])["columns"]
+assert list(c) == ["1.2.3", "all"] and c["all"]["card"] == 1, c
+c = one("f1-pathver", [human("hi"), say("playbook: fixing-a-bug.md"), tool("Read", {"file_path": str(cache.parent / "UNIQUE-QUOTED" / "playbooks/fixing-a-bug.md")})])["columns"]
+assert list(c) == ["unknown", "all"], c
+
+# 2. The named file is the first word after `playbook:`; a later .md is part of the goal.
+for line in ("playbook: fixing-a-bug.md - fix it and note it in CHANGELOG.md", "playbook: `fixing-a-bug.md`, then CHANGELOG.md",
+             "**playbook:** playbooks/fixing-a-bug.md: also README.md"):
+    c = one("f2", [human("hi"), say(line), read_pb("0.35.0")])["columns"]["all"]
+    assert (c["named"], c["named_opened"], c["named_not_opened"], c["not_opened_files"]) == (1, 1, 0, {}), (line, c)
+
+# 3. `git commit` counts as a command, not as any words of another command or with --dry-run.
+git_commits = runpy.run_path(script)["git_commits"]
+for yes in ("git commit -m x", "git add . && git commit -m 'a; b'", "cd x; git -C /r commit", "git -c user.name=a commit -m x",
+            "FOO=1 git commit -am y", "(git commit)", "git add a | cat\ngit commit"):
+    assert git_commits(yes), yes
+for no in ("git log --grep commit", "git config commit.template", "git commit --dry-run", "echo 'git commit'", 'echo "git commit"',
+           "git status && git diff commit", "grep -rn commit .", "git commit-tree abc", ""):
+    assert not git_commits(no), no
+c = one("f3", [human("hi"), tool("Bash", {"command": "git log --grep commit && git commit --dry-run"})])["columns"]["all"]
+assert c["no_line"] == 0, c
+
+# 4. A skill named on the line is not a playbook: not named, not a skip, not a missing line. JSON counts it.
+c = one("f4", [human("hi"), say("playbook: plumb:verify"), tool("Skill", {"skill": "plumb:verify"}),
+               tool("Edit", {"file_path": "/x"})])["columns"]["all"]
+assert (c["named"], c["named_opened"], c["named_not_opened"], c["skipped"], c["no_line"], c["named_skill"]) == (0, 0, 0, 0, 0, 1), c
+
+# 5. One session id under two project directories counts once, from the copy with the most records.
+short = [card_hook("0.35.0"), human("two homes"), say("playbook: skip: x")]
+long = short + [tool("Edit", {"file_path": "/x"})]
+for first, second in (("-dir-a", "-dir-b"), ("-dir-b", "-dir-a")):
+    c = one("f5" + first, short, sid="same-session", extra=[("same-session", long, second)])["columns"]["all"]
+    assert (c["sessions"], c["skipped"], c["skipped_changed"]) == (1, 1, 1), (first, c)
+write("f5-eval", "dup-eval", [human(EVAL_PROMPT)], proj="-dir-a")
+write("f5-eval", "dup-eval", [human(EVAL_PROMPT)], proj="-dir-b")
+r5 = run("--since", "2026-11-22", "--until", "2026-11-30", "--projects-dir", str(work / "f5-eval"), "--json")
+assert json.loads(r5.stdout)["excluded"] == {"eval": 1}, r5.stdout
 
 import shutil
 shutil.rmtree(work, ignore_errors=True)

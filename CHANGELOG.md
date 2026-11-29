@@ -33,8 +33,9 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
 - `plumb-entry-audit --since <date>` reads this machine's Claude Code transcripts and prints, per plumb
   version, how often the entry fired in real sessions: the `playbook:` line, whether the named playbook
   was opened, skips followed by edits or delegation, and sessions that changed files with no line at
-  all. It prints counts, playbook file names and session ids only, never prompt text, and leaves out
-  process-eval runs and sidechains. `plumb:retro`'s Numbers table gains an `Entry fired` row from it.
+  all. It prints counts, playbook file names and session ids only, never prompt text; it reads the card
+  only from the SessionStart hook's output, counts each session id once, and leaves out process-eval runs
+  and sidechains. `plumb:retro`'s Numbers table gains an `Entry fired` row from it.
 
 ### Fixed
 

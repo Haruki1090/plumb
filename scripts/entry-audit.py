@@ -10,7 +10,7 @@ Read-only, no network, nothing written. Prints counts, playbook file names, plum
 ids; never prompt text, assistant text, file contents or paths outside the plugin. The line regex and the
 rules for what counts as opening plumb are process-eval.py's, imported, not copied.
 """
-import argparse, glob, json, os, re, runpy, sys
+import argparse, glob, json, os, re, runpy, shlex, sys
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
@@ -21,14 +21,16 @@ PLAYBOOK_LINE, line_value, opened_by, load_cases = pe["PLAYBOOK_LINE"], pe["line
 
 CHANGE_TOOLS = ("Edit", "Write", "NotebookEdit")
 DELEGATE_TOOLS = ("Agent", "Task")
-CARD = "plumb session card"
-CARD_VERSION = re.compile(r"plumb session card \(plumb ([^;\s)]+);")
+# The card's first line, at the start of a line of the SessionStart hook's output: `plumb session card (plumb X.Y.Z;`.
+CARD_LINE = re.compile(r"^plumb session card \(plumb ([^;\n]*);", re.M)
+VERSION = re.compile(r"\d+\.\d+\.\d+")
 # Any path under .../plugins/cache/plumb/plumb/<version>/ that a tool call names.
 CACHE_DIR = re.compile(r"(?:~|/)[^\s'\"`;|&()<>\\]*?/plugins/cache/plumb/plumb/([^/\s'\"`;|&()<>\\]+)")
-GIT_COMMIT = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
+SEGMENT = re.compile(r"&&|\|\||[;|\n]")
+GIT_VALUE_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
 SKIP = re.compile(r"skip\s*:", re.I)
-MD_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]*\.md\b")
-SKILL_NAME = re.compile(r"\bplumb:[A-Za-z0-9\-]+")
+FIRST_WORD_EDGES = "`*_'\"()[]<>{},.;:"
+SKILL_NAME = re.compile(r"plumb:[A-Za-z0-9\-]+$")
 OTHER = "(not a plumb playbook)"
 UNKNOWN = "unknown"
 
@@ -72,22 +74,66 @@ def human_text(d):
     return text if text and not text.startswith("<") else None
 
 
-def card_text(d):
-    """Where hook output can show up: attachment and system records whole, user records outside tool results."""
+def strings(value):
+    """Every string inside a JSON value."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+def hook_card(d):
+    """(is the card, its version or None) for a record. The card is the SessionStart hook's output: a hook
+    attachment or a system record. A person's message, a file read or a tool result that quotes the line is not it."""
     kind = d.get("type")
-    if kind in ("attachment", "system"):
-        return json.dumps(d, ensure_ascii=False)
-    if kind == "user":
-        content = (d.get("message") or {}).get("content")
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            return "\n".join(str(b.get("text") or "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return ""
+    if kind == "attachment":
+        a = d.get("attachment")
+        if not isinstance(a, dict) or not str(a.get("type") or "").startswith("hook_") or a.get("hookEvent") != "SessionStart":
+            return False, None
+        source = [v for k, v in a.items() if k != "command"]
+    elif kind == "system":
+        source = [v for k, v in d.items() if k != "command"]
+    else:
+        return False, None
+    for text in strings(source):
+        m = CARD_LINE.search(text)
+        if m:
+            return True, m.group(1).strip() if VERSION.fullmatch(m.group(1).strip()) else None
+    return False, None
+
+
+def git_commits(command):
+    """Whether a Bash command runs `git commit` as a command (not a word of another command, not --dry-run)."""
+    for seg in SEGMENT.split(command):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            words = seg.split()
+        words = [w.strip("(){}") for w in words]
+        words = [w for w in words if w]
+        while words and re.fullmatch(r"[A-Za-z_]\w*=\S*", words[0]):
+            words.pop(0)
+        if not words or words[0] != "git":
+            continue
+        i = 1
+        while i < len(words) and words[i].startswith("-"):
+            i += 2 if words[i] in GIT_VALUE_OPTIONS else 1
+        if i < len(words) and words[i] == "commit" and "--dry-run" not in words[i + 1:]:
+            return True
+    return False
+
+
+def first_word(value):
+    return (value.split() or [""])[0].strip(FIRST_WORD_EDGES)
 
 
 def read_session(path, since, until, eval_prompts):
     """One transcript in, one row out; or (None, reason) when it is not a session of the period."""
+    records = 0
     first, cwd = None, "/"
     calls, texts, first_human, card, version = [], [], None, False, None
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -98,6 +144,7 @@ def read_session(path, since, until, eval_prompts):
                 continue
             if not isinstance(d, dict):
                 continue
+            records += 1
             if first is None:
                 day = local_date(d.get("timestamp"))
                 if day is not None:
@@ -121,13 +168,10 @@ def read_session(path, since, until, eval_prompts):
                 continue
             if first_human is None:
                 first_human = human_text(d)
-            if kind in ("attachment", "system", "user"):
-                body = card_text(d)
-                if CARD in body:
-                    card = True
-                    m = CARD_VERSION.search(body)
-                    if m and version is None:
-                        version = clean(m.group(1), "0-9A-Za-z.+_-") or None
+            is_card, card_version = hook_card(d)
+            if is_card:
+                card = True
+                version = version or card_version
     if first is None:
         return None, "period"
     if first_human is None:
@@ -139,7 +183,7 @@ def read_session(path, since, until, eval_prompts):
     dirs = {}
     for name, inp, _ in calls:
         for m in CACHE_DIR.finditer(json.dumps(inp, ensure_ascii=False)):
-            dirs[os.path.realpath(os.path.expanduser(m.group(0)))] = m.group(1)
+            dirs[os.path.realpath(os.path.expanduser(m.group(0)))] = m.group(1) if VERSION.fullmatch(m.group(1)) else None
     checkout = os.path.realpath(ROOT)
     dirs.setdefault(checkout, None)
     opened, path_version = [], None
@@ -148,12 +192,12 @@ def read_session(path, since, until, eval_prompts):
             for rel in opened_by(name, inp, pdir, cwd_at):
                 opened.append(rel)
                 if ver and not rel.startswith("skill:") and path_version is None:
-                    path_version = clean(ver, "0-9A-Za-z.+_-") or None
+                    path_version = ver
 
     known = {os.path.basename(p) for p in glob.glob(str(ROOT / "playbooks" / "*.md"))}
     for pdir in dirs:
         known.update(os.path.basename(p) for p in glob.glob(os.path.join(pdir, "playbooks", "*.md")))
-    named, skipped, any_line = [], False, False
+    named, named_skill, skipped, any_line = [], [], False, False
     for text_line in "\n".join(texts).splitlines():
         value = line_value(PLAYBOOK_LINE, text_line)
         if value is None:
@@ -162,25 +206,29 @@ def read_session(path, since, until, eval_prompts):
         if SKIP.match(value):
             skipped = True
             continue
-        found = [os.path.basename(n) for n in MD_NAME.findall(value)] + SKILL_NAME.findall(value)
-        for n in found:
-            n = n if n in known or n.startswith("plumb:") else OTHER
+        # The file is the first word of the value; a later `.md` is part of the goal. A skill name is not a playbook.
+        word = first_word(value)
+        if word.endswith(".md"):
+            n = os.path.basename(word)
+            n = n if n in known else OTHER
             if n not in named:
                 named.append(n)
+        elif SKILL_NAME.match(word) and word not in named_skill:
+            named_skill.append(word)
 
     def was_opened(n):
-        if n.startswith("plumb:"):
-            return "skill:" + n in opened
         return n != OTHER and any(o.startswith("playbooks/") and os.path.basename(o) == n for o in opened)
 
-    changed = any(n in CHANGE_TOOLS or (n == "Bash" and GIT_COMMIT.search(str(i.get("command") or ""))) for n, i, _ in calls)
+    changed = any(n in CHANGE_TOOLS or (n == "Bash" and git_commits(str(i.get("command") or ""))) for n, i, _ in calls)
     delegated = any(n in DELEGATE_TOOLS for n, _, _ in calls)
     not_opened = [n for n in named if not was_opened(n)]
     return {
         "id": clean(Path(path).stem, "0-9A-Za-z_-"),
+        "records": records,
         "version": version or path_version or UNKNOWN,
         "card": card,
         "named": named,
+        "named_skill": named_skill,
         "named_opened": bool(named) and not not_opened,
         "not_opened": not_opened,
         "skipped": skipped and not named,
@@ -210,6 +258,7 @@ def column(sessions):
         "sessions": len(sessions),
         "card": sum(s["card"] for s in sessions),
         "named": len(n_named),
+        "named_skill": sum(bool(s["named_skill"]) for s in sessions),
         "named_opened": sum(s["named_opened"] for s in sessions),
         "named_not_opened": sum(bool(s["not_opened"]) for s in sessions),
         "skipped": sum(s["skipped"] for s in sessions),
@@ -280,18 +329,23 @@ def main():
         print("plumb-entry-audit: no projects directory found; pass --projects-dir", file=sys.stderr)
         return 2
     prompts = [c["prompt"].strip() for c in load_cases(str(ROOT / "evals/process/cases.csv")) if c.get("prompt", "").strip()]
-    sessions, excluded = [], Counter()
+    # The same session can sit in two project directories (a directory moved or renamed): count it once,
+    # from the copy with the most records.
+    best, left_out = {}, {}
     for p in transcripts(dirs, a.since):
+        sid = clean(Path(p).stem, "0-9A-Za-z_-")
         try:
             s, why = read_session(p, a.since, until, prompts)
         except OSError:
-            excluded["unreadable"] += 1
-            continue
+            s, why = None, "unreadable"
         if s:
-            sessions.append(s)
+            if sid not in best or s["records"] > best[sid]["records"]:
+                best[sid] = s
         elif why != "period":
-            excluded[why] += 1
-    rep = report(sessions, dict(excluded), a.since, until)
+            left_out[sid] = why
+    sessions = list(best.values())
+    excluded = dict(Counter(why for sid, why in left_out.items() if sid not in best))
+    rep = report(sessions, excluded, a.since, until)
     print(json.dumps(rep, ensure_ascii=False, indent=2) if a.json else render(rep))
     return 0
 
