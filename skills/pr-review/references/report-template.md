@@ -1,10 +1,10 @@
 # Return template
 
 Shaped so it pastes straight into a GitHub review comment. If you visualize it in HTML instead, do not
-lose the information in these six sections (visualizing is for readability, not for summarizing).
+lose the information in these seven sections (visualizing is for readability, not for summarizing).
 The structure is never translated: keep `Blockers (BLOCK)`, `Fix before merge (FIX)`, `Recorded only
-(NOTE)`, `Residual risk accepted`, `What I did not look at`, the table columns `#`, `Confidence`,
-`Where`, `How it breaks`, and confidence words `CONFIRMED` and `PLAUSIBLE` in English whatever
+(NOTE)`, `Residual risk accepted`, `What I did not look at`, `Recurring`, the table columns `#`, `Confidence`,
+`Where`, `How it breaks`, `Finding`, `Earlier occurrences`, `Handed to`, and confidence words `CONFIRMED` and `PLAUSIBLE` in English whatever
 language the prose uses, because tools read the structure.
 
 ---
@@ -50,6 +50,15 @@ in case it happens.**
 The time budget meant the following went **unread**. This approval guarantees nothing about it.
 
 - <The list cut in stage 2. One line of reasoning per exclusion>
+
+### Recurring
+
+BLOCK and FIX findings whose mechanism came up before (two occurrences make it recurring). Write `none`
+when nothing did.
+
+| # | Finding | Earlier occurrences | Handed to |
+|---|---|---|---|
+| 1 | <BLOCK n or FIX n> | <pull request, comment or commit links> | `plumb:failure-to-rule` |
 
 ---
 

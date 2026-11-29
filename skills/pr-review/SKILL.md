@@ -299,12 +299,29 @@ Real case: "a new tenant is stuck at one seat"
 When you assert a scenario, confirm **that the entry condition exists** and **that there is no exit along
 the way**, before you verify the links.
 
+### 5-x. Did this come back?
+
+For each BLOCK and FIX finding, look for the same mechanism
+earlier in this repository:
+
+- the failure records: `plumb-ledger failures --repo <owner/name> --since <90 days ago> --until <today> --json`;
+- earlier review comments on the same path: `gh api "repos/<owner>/<name>/pulls/comments?per_page=100&page=<n>"`,
+  paged by number until a page is empty, filtered by `path` and the pattern;
+- earlier fixes of the same shape: `git log -S` or `git log -G` on the pattern.
+
+Two occurrences of one mechanism make it recurring, the bar `plumb:retro` uses. Put each recurring
+finding in the `Recurring` section with its earlier occurrences (links), and name `plumb:failure-to-rule`
+as the next step: it takes the layers in order, an API or module boundary, then a check, then a
+sentence. A finding seen for the first time gets no entry; the section reads `none` when nothing came back.
+
+This step reads and reports. It files no issue, posts no comment and changes no rule.
+
 ### 6. Returning it
 
 Return it in the shape of `references/report-template.md`. Four elements are required.
 The structure is never translated: keep `Blockers (BLOCK)`, `Fix before merge (FIX)`, `Recorded only
-(NOTE)`, `Residual risk accepted`, `What I did not look at`, the table columns `#`, `Confidence`,
-`Where`, `How it breaks`, and confidence words `CONFIRMED` and `PLAUSIBLE` in English whatever
+(NOTE)`, `Residual risk accepted`, `What I did not look at`, `Recurring`, the table columns `#`, `Confidence`,
+`Where`, `How it breaks`, `Finding`, `Earlier occurrences`, `Handed to`, and confidence words `CONFIRMED` and `PLAUSIBLE` in English whatever
 language the prose uses, because tools read the structure.
 
 1. **The SHA under review** (write out "this approval is against `<sha>`")

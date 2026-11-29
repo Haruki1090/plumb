@@ -59,6 +59,7 @@ never restates them.
 Failure: <record> (<code>, <kind>) — what happened, one line
 Not noticed because: no step / no check / no knowledge — one line
 Same pattern elsewhere: <n> (list)
+Earlier occurrences: <n> (list)   — only when started from a recurring review finding
 Layer: <layer> — what changes
 Measured by: <number>, before <value>, looked at again <when>
 Drafted: <pull request, branch, or "proposal only" with why>

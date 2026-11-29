@@ -18,6 +18,11 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   the card or with the wrong plugin is an error. It prints the run count and the session budget bound
   (spend by commands a session runs is outside it) and starts nothing without `--yes`; `--score <dir>` rescores saved streams. The
   scorer's tests run in `scripts/selftest.sh` on recorded streams. See `docs/evals.md`.
+- `plumb:pr-review` asks "Did this come back?" before it returns: each BLOCK and FIX finding is searched for earlier
+  occurrences of the same mechanism (failure records, review comments, fix commits), and a finding with
+  two or more goes into a new `Recurring` section of the report and on to `plumb:failure-to-rule`.
+  `plumb:retro`'s Numbers table counts recurring review findings and how many corrections ended in a
+  check rather than a sentence, and its proposals prefer the check.
 
 ## [0.34.0] - 2026-11-29
 
