@@ -73,7 +73,7 @@ Set `ledger.capture = on` in `~/.claude/plumb/config`. plumb's `Stop` hook (`hoo
 `scripts/ledger-capture.sh`) then records, at the end of each turn and in the background, every
 request that is new since the last capture. With capture off the hook checks the config in the
 shell and returns without starting Python (about 10 ms). With it on, the hook only spawns the work
-(p95 under 30 ms on a 52 MB transcript) and each capture reads only the bytes appended since the
+(it returns before the capture finishes; on a quiet machine about 13 ms median, p95 up to about 120 ms on a 52 MB transcript) and each capture reads only the bytes appended since the
 saved offset. The hook never fails a turn. By hand: `plumb-ledger capture --transcript <path>` or,
 for Codex, `--runtime codex --transcripts <dir>` (every `.jsonl` below `<dir>`, recursively, sorted by
 path; for Claude it stays the direct files of `<dir>`, because subagent transcripts are read through
