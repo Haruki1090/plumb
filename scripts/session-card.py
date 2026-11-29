@@ -112,6 +112,8 @@ def build(route=None) -> str:
         "- what to build is still open: shaping-the-work.md",
         "- change the structure, keep the behavior: refactoring.md",
         "- write or repair tests: writing-tests.md",
+        "- one slow thing to find and make faster: perf-issue.md",
+        "- an approved design into steps another agent can run: writing-a-plan.md",
         f"- anything else: {ROOT}/SKILL.md lists every playbook",
         "Skills: open a pull request or write its body plumb:open-pr; review one plumb:pr-review; check that a "
         "change works plumb:verify; work a queue plumb:lead.",

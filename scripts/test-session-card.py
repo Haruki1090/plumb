@@ -114,7 +114,7 @@ def _():
     assert "`playbook: skip: <reason>`" in card
     assert f"\nPlaybooks in {plumb_root}/playbooks/:\n" in card, "playbooks directory line"
     assert "Go straight to these" not in card and "Before non-trivial engineering work" not in card
-    names = ("fixing-a-bug.md", "investigation.md", "shaping-the-work.md", "refactoring.md", "writing-tests.md")
+    names = ("fixing-a-bug.md", "investigation.md", "shaping-the-work.md", "refactoring.md", "writing-tests.md", "perf-issue.md", "writing-a-plan.md")
     for name in names:
         assert f": {name}\n" in card, f"card does not name {name}"
         assert (plumb_root / "playbooks" / name).is_file(), f"playbooks/{name} does not exist"
