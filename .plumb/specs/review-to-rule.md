@@ -28,7 +28,7 @@ plumb holds each piece separately, but nothing joins them:
 
 ## End state
 
-- **`plumb:pr-review` gets a short last step, "7. Did this come back?"**
+- **`plumb:pr-review` gets a short step before the report is returned, "5-x. Did this come back?"**
   - For each BLOCK and FIX finding, look for the same mechanism earlier in this repository: the
     failure records (`plumb-ledger failures`), and earlier review comments and fix commits for the
     same path or pattern (`gh` search over pull request review comments, `git log -S` / `-G`).
