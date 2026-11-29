@@ -1262,7 +1262,7 @@ def wait_for(predicate, seconds: float = 180) -> bool:
     return False
 
 
-@case("with capture on the hook adds under 200 ms at p95 on a 50 MB transcript, and a second capture reads only the new bytes")
+@case("with capture on the hook's time on a 50 MB transcript is reported (p95 under 1 s), and a second capture reads only the new bytes")
 def _():
     sb = Sandbox("hook-on")
     repo = make_repo(sb.root / "repo")
@@ -1284,9 +1284,12 @@ def _():
     shim, mark = python_shim(sb)
     times = sorted(run_hook(sb, payload, shim) for _ in range(24))
     p95 = times[math.ceil(0.95 * len(times)) - 1]  # nearest rank
-    assert p95 < 0.2, f"p95 {p95 * 1000:.0f} ms (max {times[-1] * 1000:.0f} ms)"
     print(f"       hook, capture on, {size / 1e6:.0f} MB transcript, {len(times)} runs: median {statistics.median(times) * 1000:.1f} ms, "
           f"p95 {p95 * 1000:.1f} ms, max {times[-1] * 1000:.1f} ms")
+    # Wall-clock time moves with the machine's load, so this is a loose sanity ceiling; that the hook does
+    # not wait for the capture is checked structurally, in the next case.
+    assert p95 < 1.0, (f"median {statistics.median(times) * 1000:.0f} ms, p95 {p95 * 1000:.0f} ms, "
+                       f"max {times[-1] * 1000:.0f} ms")
     state_file = sb.ledger / "state" / "claude" / f"{session}.json"
 
     def captured() -> bool:
@@ -1307,6 +1310,25 @@ def _():
     assert code == 0 and summary["new"] == 3 and summary["bytes_read"] == appended, summary
     assert summary["files"][0]["offset_before"] == size and summary["files"][0]["offset"] == size + appended
     assert len(sb.pending()) == distinct + 3
+
+
+@case("the hook returns before the capture it starts has finished, however slow the capture is")
+def _():
+    sb = Sandbox("hook-detached")
+    repo = make_repo(sb.root / "repo")
+    transcript = write_transcript(sb.root / "proj", "sess-slow", [assistant("msg_1", "2026-10-10T00:00:00Z", repo, "feat/a")])
+    shim_dir, mark = sb.root / "shim", sb.root / "python-started"
+    shim_dir.mkdir()
+    real = shutil.which("python3")
+    # Like python_shim, but the capture sleeps 3 s first: a hook that waited for it could not return sooner.
+    (shim_dir / "python3").write_text(f'#!/bin/sh\necho started >> "{mark}"\nsleep 3\n"{real}" "$@"\nstatus=$?\n'
+                                      f'echo finished >> "{mark}"\nexit $status\n')
+    (shim_dir / "python3").chmod(0o755)
+    elapsed = run_hook(sb, hook_input(sb, transcript, repo), shim_dir)
+    finished_at_return = mark.exists() and "finished" in mark.read_text()
+    assert elapsed < 1.5, f"the hook took {elapsed * 1000:.0f} ms with a capture that takes over 3 s"
+    assert not finished_at_return, "the capture had already finished when the hook returned: the hook waited for it"
+    assert wait_for(lambda: mark.exists() and "finished" in mark.read_text()), "the slow capture did not finish"
 
 
 @case("a failing capture in the hook never fails the turn")

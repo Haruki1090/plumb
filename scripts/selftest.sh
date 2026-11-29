@@ -16,6 +16,25 @@ unset CLAUDE_CONFIG_DIR
 ok()  { printf '  %-4s %s\n' "ok" "$1"; }
 ng()  { printf '  %-4s %s\n' "NG" "$1"; fail=1; }
 eq()  { [ "$2" = "$3" ] && ok "$1" || ng "$1 (expected [$3] / measured [$2])"; }
+# suite <ok text> <ng text> <command...>: runs one suite with its stdout kept. On failure, shows the suite's own
+# NG lines (its last 15 lines when it has none), at most 20, prefixed "       | " so no tool counts them as selftest's NG lines.
+suite() {
+  local okt=$1 ngt=$2 out n
+  shift 2
+  out=$(mktemp "$sandbox_root/suite.XXXXXX")
+  if "$@" >"$out"; then
+    ok "$okt"
+  else
+    ng "$ngt"
+    n=$(grep -c '^ *NG ' "$out")
+    if [ "${n:-0}" -gt 0 ]; then
+      grep '^ *NG ' "$out" | sed -n '1,20s/^/       | /p'
+    else
+      tail -n 15 "$out" | sed 's/^/       | /'
+    fi
+  fi
+  rm -f "$out"
+}
 
 echo "plumb selftest: $root"
 
@@ -1463,79 +1482,51 @@ fi
 if [ -n "${PLUMB_SELFTEST_QUICK:-}" ]; then
   printf '  %-4s %s\n' "--" "work ledger, cost-per-task, ledger-views, failure-record and bootstrap suites skipped: quick mode (run scripts/selftest.sh for them)"
 elif command -v python3 >/dev/null 2>&1; then
-  python3 -B "$root/scripts/test-ledger-changes.py" >/dev/null \
-    && ok "work ledger: landed changes (merge, squash, rebase, pagination, shallow clone) and the rework rate" \
-    || ng "work ledger: landed changes and the rework rate (run scripts/test-ledger-changes.py)"
-  python3 -B "$root/scripts/test-ledger-cost.py" >/dev/null \
-    && ok "cost per task: capture, identity, price, export, task assignment, report, hook latency, sweep (Codex rollouts, OpenCode)" \
-    || ng "cost per task (run scripts/test-ledger-cost.py)"
-  python3 -B "$root/scripts/test-ledger-views.py" >/dev/null \
-    && ok "ledger views: remote_session, session attribution, active time, tables (escaping, determinism, writes only under --out)" \
-    || ng "ledger views (run scripts/test-ledger-views.py)"
-  python3 -B "$root/scripts/test-run-view.py" >/dev/null \
-    && ok "run view: link rules (no number read from prose), checks, done by fact, since, late, events order, unknown headers, no-remote, unreachable forge, determinism" \
-    || ng "run view (run scripts/test-run-view.py)"
-  python3 -B "$root/scripts/test-stalled.py" >/dev/null \
-    && ok "stalled: last real commit (a base merge is not work), verified head (stale SHA, HTML comment), idle threshold, ready_at, unpromoted (ancestor, unknown), unreachable forge" \
-    || ng "stalled (run scripts/test-stalled.py)"
-  python3 -B "$root/scripts/test-project-contract.py" >/dev/null \
-    && ok "project contract: repo.production_branches (valid, absent, wrong type, empty element, empty list)" \
-    || ng "project contract production branches (run scripts/test-project-contract.py)"
-  python3 -B "$root/scripts/test-enforcement.py" >/dev/null \
-    && ok "enforcement table: columns, mechanisms, paths and headings, harness rules, hooks, prose rows, duplicates, counts" \
-    || ng "enforcement table (run scripts/test-enforcement.py)"
-  python3 -B "$root/scripts/test-codex-agents-check.py" >/dev/null \
-    && ok "Codex agent files: source line, stale, unmapped, missing source, --update" \
-    || ng "Codex agent staleness check (run scripts/test-codex-agents-check.py)"
-  python3 -B "$root/scripts/test-decision-log.py" >/dev/null \
-    && ok "decision log: run boundary row, audit of commits, pull requests and files (resolved, missing, unchecked), scope after the last start" \
-    || ng "decision log audit (run scripts/test-decision-log.py)"
-  python3 -B "$root/scripts/test-upstream-diff.py" >/dev/null \
-    && ok "upstream diff: recorded commit in NOTICE, grouped changes, unrecorded names, unreachable forge" \
-    || ng "upstream diff (run scripts/test-upstream-diff.py)"
-  python3 -B "$root/scripts/test-pr-tools.py" >/dev/null \
-    && ok "pull request tools: body checks (length, headings, long blocks, empty sections), state as one word and exit code, unknown is pending" \
-    || ng "pull request tools (run scripts/test-pr-tools.py)"
-  python3 -B "$root/scripts/test-ledger-failures.py" >/dev/null \
-    && ok "failure records: created in the period, blocks in bodies and comments, problems kept, findings" \
-    || ng "failure records (run scripts/test-ledger-failures.py)"
-  python3 -B "$root/scripts/test-bootstrap.py" >/dev/null \
-    && ok "cloud bootstrap: managed config block (create, replace, idempotent, block wins), install/judge/store checks, exit codes" \
-    || ng "cloud bootstrap (run scripts/test-bootstrap.py)"
-  python3 -B "$root/scripts/test-agent-route.py" >/dev/null \
-    && ok "agent routing hook: Explore without a model gets role.explorer.model; every other call is left alone, never blocked" \
-    || ng "agent routing hook (run scripts/test-agent-route.py)"
-  python3 -B "$root/scripts/test-session-card.py" >/dev/null \
-    && ok "session card: empty and full config, both off switches, marker equal to the hook's, missing config file, hook JSON" \
-    || ng "session card (run scripts/test-session-card.py)"
+  suite "work ledger: landed changes (merge, squash, rebase, pagination, shallow clone) and the rework rate" "work ledger: landed changes and the rework rate (run scripts/test-ledger-changes.py)" python3 -B "$root/scripts/test-ledger-changes.py"
+  suite "cost per task: capture, identity, price, export, task assignment, report, hook latency, sweep (Codex rollouts, OpenCode)" "cost per task (run scripts/test-ledger-cost.py)" python3 -B "$root/scripts/test-ledger-cost.py"
+  suite "ledger views: remote_session, session attribution, active time, tables (escaping, determinism, writes only under --out)" "ledger views (run scripts/test-ledger-views.py)" python3 -B "$root/scripts/test-ledger-views.py"
+  suite "run view: link rules (no number read from prose), checks, done by fact, since, late, events order, unknown headers, no-remote, unreachable forge, determinism" "run view (run scripts/test-run-view.py)" python3 -B "$root/scripts/test-run-view.py"
+  suite "stalled: last real commit (a base merge is not work), verified head (stale SHA, HTML comment), idle threshold, ready_at, unpromoted (ancestor, unknown), unreachable forge" "stalled (run scripts/test-stalled.py)" python3 -B "$root/scripts/test-stalled.py"
+  suite "project contract: repo.production_branches (valid, absent, wrong type, empty element, empty list)" "project contract production branches (run scripts/test-project-contract.py)" python3 -B "$root/scripts/test-project-contract.py"
+  suite "enforcement table: columns, mechanisms, paths and headings, harness rules, hooks, prose rows, duplicates, counts" "enforcement table (run scripts/test-enforcement.py)" python3 -B "$root/scripts/test-enforcement.py"
+  suite "Codex agent files: source line, stale, unmapped, missing source, --update" "Codex agent staleness check (run scripts/test-codex-agents-check.py)" python3 -B "$root/scripts/test-codex-agents-check.py"
+  suite "decision log: run boundary row, audit of commits, pull requests and files (resolved, missing, unchecked), scope after the last start" "decision log audit (run scripts/test-decision-log.py)" python3 -B "$root/scripts/test-decision-log.py"
+  suite "upstream diff: recorded commit in NOTICE, grouped changes, unrecorded names, unreachable forge" "upstream diff (run scripts/test-upstream-diff.py)" python3 -B "$root/scripts/test-upstream-diff.py"
+  suite "pull request tools: body checks (length, headings, long blocks, empty sections), state as one word and exit code, unknown is pending" "pull request tools (run scripts/test-pr-tools.py)" python3 -B "$root/scripts/test-pr-tools.py"
+  suite "failure records: created in the period, blocks in bodies and comments, problems kept, findings" "failure records (run scripts/test-ledger-failures.py)" python3 -B "$root/scripts/test-ledger-failures.py"
+  suite "cloud bootstrap: managed config block (create, replace, idempotent, block wins), install/judge/store checks, exit codes" "cloud bootstrap (run scripts/test-bootstrap.py)" python3 -B "$root/scripts/test-bootstrap.py"
+  suite "agent routing hook: Explore without a model gets role.explorer.model; every other call is left alone, never blocked" "agent routing hook (run scripts/test-agent-route.py)" python3 -B "$root/scripts/test-agent-route.py"
+  suite "session card: empty and full config, both off switches, marker equal to the hook's, missing config file, hook JSON" "session card (run scripts/test-session-card.py)" python3 -B "$root/scripts/test-session-card.py"
   if [ -f "$root/scripts/test-verify.py" ]; then
-    python3 -B "$root/scripts/test-verify.py" >/dev/null \
-      && ok "verification: comparator outcomes and incomplete causes, every rule, legacy rows, malformed input, plan outcomes" \
-      || ng "verification comparator and plan (run scripts/test-verify.py)"
+    suite "verification: comparator outcomes and incomplete causes, every rule, legacy rows, malformed input, plan outcomes" "verification comparator and plan (run scripts/test-verify.py)" python3 -B "$root/scripts/test-verify.py"
   else
     printf '  %-4s %s\n' "--" "verification comparator suite skipped: scripts/test-verify.py does not exist yet"
   fi
 fi
 
 if command -v python3 >/dev/null 2>&1; then
-  python3 -B "$root/scripts/test-skill-evals.py" >/dev/null \
-    && ok "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" \
-    || ng "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts"
-  python3 -B "$root/scripts/test-process-eval.py" >/dev/null \
-    && ok "process eval: opened, entry, delegation and the judge and playbook lines on recorded streams, rescoring, dry run, stub runs" \
-    || ng "process eval (run scripts/test-process-eval.py)"
-  python3 -B "$root/scripts/test-entry-audit.py" >/dev/null \
-    && ok "entry audit: every table row, version detection, eval and sidechain skips, --json, and no prompt text or foreign path on stdout" \
-    || ng "entry audit (run scripts/test-entry-audit.py)"
+  suite "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" python3 -B "$root/scripts/test-skill-evals.py"
+  suite "process eval: opened, entry, delegation and the judge and playbook lines on recorded streams, rescoring, dry run, stub runs" "process eval (run scripts/test-process-eval.py)" python3 -B "$root/scripts/test-process-eval.py"
+  suite "entry audit: every table row, version detection, eval and sidechain skips, --json, and no prompt text or foreign path on stdout" "entry audit (run scripts/test-entry-audit.py)" python3 -B "$root/scripts/test-entry-audit.py"
 fi
 
 if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
-  python3 -B "$root/scripts/test-code-policy.py" >/dev/null \
-    && ok "code policy: introduced findings only (the moved block counted, strings and URLs not), enforce mode, exceptions, contract validation" \
-    || ng "code policy (run scripts/test-code-policy.py)"
+  suite "code policy: introduced findings only (the moved block counted, strings and URLs not), enforce mode, exceptions, contract validation" "code policy (run scripts/test-code-policy.py)" python3 -B "$root/scripts/test-code-policy.py"
 else
   printf '  %-4s %s\n' "--" "python3 or git not on PATH, code policy suite skipped"
 fi
+
+# The suite helper keeps a failing suite's own NG lines. Run in a subshell so its ng does not set the outer fail.
+sh_out=$( ( suite "okt" "ngt" bash -c 'printf "  NG   x: boom\n"; exit 1' ) 2>&1 )
+case "$sh_out" in
+  *"       |   NG   x: boom"*) ok "suite helper: a failing suite's NG line is shown under the NG line" ;;
+  *) ng "suite helper: a failing suite's NG line is shown under the NG line (measured [$sh_out])" ;;
+esac
+eq "suite helper: the failure is reported as an NG line with the given text" "$(printf '%s\n' "$sh_out" | grep -c '^  NG   ngt$')" "1"
+sh_out=$( ( suite "okt" "ngt" bash -c 'i=1; while [ $i -le 30 ]; do echo "line $i"; i=$((i+1)); done; exit 1' ) 2>&1 )
+eq "suite helper: a failure with no NG line shows its last 15 lines" "$(printf '%s\n' "$sh_out" | grep -c '^       | line ')/$(printf '%s\n' "$sh_out" | grep -c '| line 16$')/$(printf '%s\n' "$sh_out" | grep -c '| line 15$')" "15/1/0"
+sh_out=$( ( suite "okt" "ngt" bash -c 'echo hidden; exit 0' ) 2>&1 )
+eq "suite helper: a passing suite shows only the ok line" "$sh_out" "$(printf '  %-4s %s' ok okt)"
 
 # ---- safety regressions: worktree-audit buckets and paths, project config ownership ----
 # worktree-audit runs against a throwaway repository, a fake HOME (no chat history is read) and a gh
