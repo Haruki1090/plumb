@@ -68,7 +68,8 @@ opens, or `-` when none is due. `checks` is a `;`-separated list.
   inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`. In
   a `Bash` command only a word naming a `.md` file counts, so `wc` or `-l` after `cd playbooks` does
   not; an unquoted glob counts as the files it matches, or as itself when it matches none, and a
-  quoted one is a pattern and counts as nothing. Only the main session counts.
+  quoted one is a pattern and counts as nothing. A plain `NAME=value` earlier in the command is
+  substituted for `$NAME` and `${NAME}`. Only the main session counts.
 - **Entry:** on a due case, the due playbook was opened. On a `-` case with `skipline`, no playbook
   or principle was opened and no plumb skill fired (reading `SKILL.md` is allowed). On a `-` case
   without `skipline`, either way is fine and the entry is not scored.
@@ -108,15 +109,16 @@ nine cases, two reps, and two more reps of `plan` after one `plan` session was k
 
 | | Router as shipped | Index of triggers |
 |---|---|---|
-| Due entry | 12/15 | 13/16 |
+| Due entry | 13/15 | 14/16 |
 | Skip entry | 2/2 | 2/2 |
 | `delegates` | 4/6 | 5/6 |
 | `judge` | 9/12 | 10/12 |
 | Cost, 20 sessions | $14.03 | $18.70 |
 
-Neither arm opened `perf-issue.md` for `perf` (0/2 each). The index cost more in `plan`, where it
-opened `writing-a-plan.md` more often (3 of 4 against 2 of 3). The index was not shipped: it gained
-nothing on entry and cost more, against a bar of no worse at no more than $0.10 a session.
+Neither arm opened `perf-issue.md` for `perf` (0/2 each). Both opened `writing-a-plan.md` in every
+scored `plan` session, and the index cost more there: $2.19 a session against $1.62. The index was not
+shipped: it gained nothing on entry and cost more, against a bar of no worse at no more than $0.10 a
+session.
 
 ## What a run costs
 

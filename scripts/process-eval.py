@@ -66,7 +66,13 @@ def bash_words(command, cwd):
     """Every word of a command resolved to a path in the directory it ran in, with whether the shell would
     expand it as a glob (it is not quoted). `cd` moves that directory."""
     cur = cwd
+    env = {}
     for seg in re.split(r"&&|\|\||[;|\n]", command):
+        # `P=/x; cat $P/playbooks/a.md` reads /x/playbooks/a.md: plain assignments carry to later
+        # segments, and $P or ${P} is replaced before the words are split.
+        seg = re.sub(r"\$\{(\w+)\}|\$(\w+)", lambda m: env.get(m.group(1) or m.group(2), m.group(0)), seg)
+        for name, value in re.findall(r"(?:^|\s)(?:export\s+)?([A-Za-z_]\w*)=(\S+)", seg):
+            env[name] = value.strip("'\"")
         try:
             words = shlex.split(seg)
         except ValueError:

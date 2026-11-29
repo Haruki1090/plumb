@@ -28,6 +28,10 @@ assert glob_tiny["opened"] == ["playbooks/*.md"] and glob_tiny["entry"] is False
 real = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
     "input": {"command": f"cat {root}/playbooks/perf-*.md"}}]}})], {"due": "perf-issue.md", "checks": []}, str(root), "/")
 assert real["opened"] == ["playbooks/perf-issue.md"] and real["entry"] is True, real
+var = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+    "input": {"command": "P=/plugin; cat $P/playbooks/writing-a-plan.md; cat ${P}/principles/prove-it-works.md"}}]}})],
+    {"due": "writing-a-plan.md", "checks": []}, PLUGIN, "/")
+assert var["opened"] == ["playbooks/writing-a-plan.md", "principles/prove-it-works.md"] and var["entry"] is True, var
 quoted = score_stream([json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
     "input": {"command": "cd /plugin && grep -rn 'playbooks/*.md' docs/"}}]}})], {"due": "-", "checks": ["skipline"]}, PLUGIN, "/")
 assert quoted["opened"] == [] and quoted["entry"] is True, quoted

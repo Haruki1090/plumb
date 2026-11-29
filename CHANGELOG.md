@@ -30,7 +30,8 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
 ### Fixed
 
 - `plumb-process-eval` no longer counts the words of a command run inside `playbooks/` (`wc`, `-l`)
-  as opened playbooks, and counts a glob as the files it matches. A session with no result event is
+  as opened playbooks, counts an unquoted glob as the files it matches, and follows `P=<dir>;
+  cat $P/playbooks/...`. A session with no result event is
   an error for that run alone, as a non-zero exit already was; one killed at the timeout after it
   wrote its result is scored. Runs with an error are left out of the scored fractions, and the table
   shows how many there were.
