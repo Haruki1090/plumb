@@ -30,6 +30,10 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   `plumb:retro`'s `Entry fired` row names the judge share. The judge rule stays prose in
   `docs/enforcement.tsv`: a count measures it but fails nothing.
 
+- `playbooks/writing-tests.md` names one more test that protects nothing, the stopwatch: a wall-clock bound
+  standing in for a structural promise (does not wait, does not block). The hook-latency case under Fixed
+  was one.
+
 ### Fixed
 
 - `plumb-process-eval` no longer counts the words of a command run inside `playbooks/` (`wc`, `-l`)

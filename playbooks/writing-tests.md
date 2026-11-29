@@ -56,6 +56,7 @@ A test you cannot say that about carries no information whether it passes or fai
 | **The mirror** | The expected value was built from the code under test. **It passes by definition** |
 | **The transcript** | The implementation's internal structure was written down as-is. **Now it cannot be changed without breaking** |
 | **The stand-in check** | It verifies the thing you swapped in. It passes while the stand-in is there and fails when you remove it. The real code is not involved |
+| **The stopwatch** | A wall-clock bound stands in for a promise about structure: it does not wait, it does not block, it stays linear. **It fails on a busy machine and passes a regression that fits under the bound.** Assert the structure: make the dependency slow on purpose and check that the caller returned first. Keep the time as a printed number |
 | **The loosened test** | It would not pass, so the expectation came down. **The distance it came down is exactly the range it no longer protects** |
 
 **Loosen only when you have judged the expectation to be wrong.**
