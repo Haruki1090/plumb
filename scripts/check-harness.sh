@@ -550,11 +550,11 @@ fi
 #     "The session card"), so a longer card makes every session heavier, as a longer description does in
 #     rule 16. Measured: the bytes of `session-card.py --text` run against the fixture config
 #     scripts/fixtures/session-card.config, which sets every key the card reads, with the plugin root
-#     (eight occurrences, and a different length in every checkout, worktree and install) replaced by
-#     the fixed token <root> first, so the figure does not move with where the plugin sits. Set at 1,959
-#     bytes measured on 2026-11-28 (after the card named the implementer rule), rounded up to 2,000,
-#     plus 100.
-CARD_CAP=2100
+#     (seven occurrences, and a different length in every checkout, worktree and install) replaced by
+#     the fixed token <root> first, so the figure does not move with where the plugin sits. Set at 2,302
+#     bytes measured on 2026-11-29 (after the card's entry became one visible `playbook:` line with the
+#     playbooks named in one hop), rounded up to 2,400, plus 100.
+CARD_CAP=2500
 if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ] && [ -f "$root/scripts/fixtures/session-card.config" ]; then
   card_bytes=$(PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null \
     | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')

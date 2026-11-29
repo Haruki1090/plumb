@@ -71,16 +71,19 @@ Even with the judge role unset, **the todo line for the judge role does not disa
 the owner typing "plumb".** `scripts/session-card.py` prints it as `additionalContext` when a
 session starts, resumes, clears or compacts. It carries:
 
-- the entry rule: before non-trivial work, read the router at its absolute path, pick one playbook
-  and copy its steps into the todo list (the reply, when there is no todo tool);
-- the direct routes for a pull request, a review, a verification, a queue and a bug, and for prose a
-  person reads;
+- the entry line: at the start of each task, write one visible line, `playbook: <file>` and then the
+  goal and the smallest change that meets it, or `playbook: skip: <reason>` for short, well-defined
+  work (the skip drops the playbook, not the roles); after naming one, read it and copy its steps into
+  the todo list (the reply, when there is no todo tool);
+- the playbooks behind the router's common rows in one hop, under one directory line (a bug,
+  investigation, shaping the work, refactoring, writing tests; anything else goes to `SKILL.md`), the
+  skill routes for a pull request, a review, a verification and a queue, and prose a person reads;
 - each `role.*` route and the pane driver (not `stack.tool`), resolved from the config to where it
   runs: the command, or the exact `Agent` fields for a subagent, or "the main session stands in" for
   an unset role;
 - the worker-rules line, when `worker.rules.types` is set, built from the same code as the hook's
   marker (`scripts/agent-route.py`);
-- the judge line and the evidence rule.
+- the judge line, which closes each task that changed files or handed work out, and the evidence rule.
 
 **It is regenerated from the config each time**, so it cannot go stale and there is no second copy of
 the config to keep in step. Changing the config takes effect in the next session, not the running one.
@@ -99,7 +102,7 @@ the backstop.** A hook that rewrites an `Agent` input costs the call its auto-mo
 the card is the way to get the fields right the first time, and `scripts/agent-route.py` catches the
 call that still lacks them. `plumb-prompt-weight` counts the card's bytes, and `plumb-check` caps the
 card's text built from a fixture config, with the plugin root replaced by a fixed token (the real card
-adds the root's length for each of its eight occurrences).
+adds the root's length for each place the root appears).
 
 ## Where effort goes up
 

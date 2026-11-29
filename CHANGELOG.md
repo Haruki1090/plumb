@@ -15,6 +15,11 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   the card is on, and `plumb-check` rule 17 caps the card built from `scripts/fixtures/session-card.config`, with the plugin root replaced by a fixed token.
 - `docs/role-map.md` "The session card", `docs/scope.md` (the `rules/pstack-models.md` row, taken as the
   session card), and two `docs/enforcement.tsv` rows.
+- The session card's entry is one visible line: the model writes `playbook: <file>` and the goal, or
+  `playbook: skip: <reason>` for short, well-defined work, then copies the named playbook's steps into
+  the todo list. The card names the playbooks for a bug, investigation, shaping the work, refactoring
+  and writing tests in one hop, so the router is no longer a second step. The judge line closes each
+  task that changed files or handed work out, in the final reply. Rule 17's cap is reset to 2,500 bytes.
 
 ## [0.33.0] - 2026-11-26
 

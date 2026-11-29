@@ -81,7 +81,7 @@ def _():
     assert '- explorer: Agent subagent_type "Explore" (main session\'s model)\n' in card
     assert "- pane driver: unset; run long commands in the foreground\n" in card
     assert "A prompt to subagent type" not in card and ROUTE.MARKER not in card
-    assert "model; pass the role's model above.\nFor non-trivial work" in card, "block left a gap"
+    assert "model; pass the role's model above.\nClose each task" in card, "block left a gap"
 
 
 @case("full fixture config: every role resolved, worker block present")
@@ -104,6 +104,24 @@ def _():
         assert line in card, f"missing: {line}"
     assert f"built from {FIXTURE} when" in card
     assert all(not line.endswith(" ") for line in card.split("\n")), "trailing space"
+
+
+@case("entry: a visible playbook line, the playbooks directory with the plugin root, and every named playbook exists")
+def _():
+    card = text(FIXTURE)
+    plumb_root = HERE.parent
+    assert "write one visible line: `playbook: <file>`" in card, card
+    assert "`playbook: skip: <reason>`" in card
+    assert f"\nPlaybooks in {plumb_root}/playbooks/:\n" in card, "playbooks directory line"
+    assert "Go straight to these" not in card and "Before non-trivial engineering work" not in card
+    names = ("fixing-a-bug.md", "investigation.md", "shaping-the-work.md", "refactoring.md", "writing-tests.md")
+    for name in names:
+        assert f": {name}\n" in card, f"card does not name {name}"
+        assert (plumb_root / "playbooks" / name).is_file(), f"playbooks/{name} does not exist"
+    assert f"- anything else: {plumb_root}/SKILL.md lists every playbook\n" in card
+    for skill in ("plumb:open-pr", "plumb:pr-review", "plumb:verify", "plumb:lead"):
+        assert skill in card, skill
+    assert f"Prose a person reads: {plumb_root}/docs/writing.md" in card
 
 
 @case("implementer without a model: the pane route names the main session's model for the fallback")
