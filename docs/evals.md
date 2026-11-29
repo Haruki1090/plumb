@@ -93,8 +93,8 @@ same way. A low score never changes the exit code.
 
 Six cases reach the playbooks the card names in one hop: `shape`, `inv`, `bug`, `recur`, `tiny`
 (a skip, no playbook due) and `feat` (delegation, no playbook due). Three more were added with the
-thin router comparison below. `perf` and `plan` are due a playbook the card does not name, so they
-reach it only through the router; `useplumb` asks for plumb by name:
+thin router comparison below. `perf` and `plan` were due a playbook the card did not name, so they
+reached it only through the router until the card named both; `useplumb` asks for plumb by name:
 
 - `perf`: a slow total to speed up and locate; due `perf-issue.md`, checks `judge`.
 - `plan`: an approved budget design to turn into steps another agent can run, no code yet; due
