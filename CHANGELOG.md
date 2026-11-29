@@ -2,22 +2,10 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
-## [0.35.0] - 2026-11-29
+## [0.36.0] - 2026-11-29
 
 ### Added
 
-- The session card's entry is one visible line: the model writes `playbook: <file>` and the goal, or
-  `playbook: skip: <reason>` for short, well-defined work, then copies the named playbook's steps into
-  the todo list. The card names the playbooks for a bug, investigation, shaping the work, refactoring
-  and writing tests in one hop, so the router is no longer a second step. The judge line closes each
-  task that changed files or handed work out, in the final reply. Rule 17's cap is reset to 2,500 bytes.
-- `plumb-process-eval` runs the cases in `evals/process/` against one or more plugin checkouts, each
-  in a fresh copy of a small fixture repository, and scores what the session did: which playbook it
-  opened (or that it opened none when none was due), whether it delegated with a model and the
-  worker-rules line, the `judge:` and `playbook:` lines, and whether the card arrived. A run without
-  the card or with the wrong plugin is an error. It prints the run count and the session budget bound
-  (spend by commands a session runs is outside it) and starts nothing without `--yes`; `--score <dir>` rescores saved streams. The
-  scorer's tests run in `scripts/selftest.sh` on recorded streams. See `docs/evals.md`.
 - `plumb:pr-review` asks "Did this come back?" before it returns: each BLOCK and FIX finding is searched for earlier
   occurrences of the same mechanism (failure records, review comments, fix commits), and a finding with
   two or more goes into a new `Recurring` section of the report and on to `plumb:failure-to-rule`.
@@ -45,6 +33,23 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   an error for that run alone, as a non-zero exit already was; one killed at the timeout after it
   wrote its result is scored. Runs with an error are left out of the scored fractions, and the table
   shows how many there were.
+
+## [0.35.0] - 2026-11-29
+
+### Added
+
+- The session card's entry is one visible line: the model writes `playbook: <file>` and the goal, or
+  `playbook: skip: <reason>` for short, well-defined work, then copies the named playbook's steps into
+  the todo list. The card names the playbooks for a bug, investigation, shaping the work, refactoring
+  and writing tests in one hop, so the router is no longer a second step. The judge line closes each
+  task that changed files or handed work out, in the final reply. Rule 17's cap is reset to 2,500 bytes.
+- `plumb-process-eval` runs the cases in `evals/process/` against one or more plugin checkouts, each
+  in a fresh copy of a small fixture repository, and scores what the session did: which playbook it
+  opened (or that it opened none when none was due), whether it delegated with a model and the
+  worker-rules line, the `judge:` and `playbook:` lines, and whether the card arrived. A run without
+  the card or with the wrong plugin is an error. It prints the run count and the session budget bound
+  (spend by commands a session runs is outside it) and starts nothing without `--yes`; `--score <dir>` rescores saved streams. The
+  scorer's tests run in `scripts/selftest.sh` on recorded streams. See `docs/evals.md`.
 
 ## [0.34.0] - 2026-11-29
 
