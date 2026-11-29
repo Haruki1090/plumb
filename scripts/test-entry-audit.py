@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regression suite for entry-audit.py on synthetic transcripts in a temporary directory: every table row,
 the eval-prompt skip, the sidechain skip, version detection, --json, and that no prompt text, assistant
-text or path outside the plugin reaches stdout. Reads no real transcript."""
+text (a judge line's included) or path outside the plugin reaches stdout. Reads no real transcript."""
 import csv, json, os, re, runpy, subprocess, sys, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +15,7 @@ PROMPT_SECRET = "UNIQUE-PROMPT-7f3a9c"
 ASSISTANT_SECRET = "UNIQUE-ASSISTANT-5c1d2e"
 PATH_SECRET = "/Users/secret-user/private-notes"
 NAME_SECRET = "secret-xyz-plan"
+JUDGE_SECRET = "UNIQUE-JUDGE-8e4b6a"
 with open(root / "evals/process/cases.csv", newline="", encoding="utf-8") as f:
     EVAL_PROMPT = next(csv.DictReader(f))["prompt"]
 
@@ -75,11 +76,12 @@ A = "projA"
 write(A, "s1-named-opened", [
     card_hook("0.35.0"), human(f"please fix the bug {PROMPT_SECRET}"),
     say(f"playbook: fixing-a-bug.md - fix it. {ASSISTANT_SECRET}"), read_pb("0.35.0"),
-    tool("Edit", {"file_path": f"{PATH_SECRET}/a.py", "old_string": "a", "new_string": "b"})])
+    tool("Edit", {"file_path": f"{PATH_SECRET}/a.py", "old_string": "a", "new_string": "b"}),
+    say(f"judge: reviewed, no findings {JUDGE_SECRET}")])
 # S2: card 0.35.0, named investigation.md, never opened it, delegated. Bold markup on the line.
 write(A, "s2-named-not-opened", [
     card_hook("0.35.0"), human("look into this"), say("**playbook**: investigation.md - dig"),
-    tool("Agent", {"subagent_type": "implementer", "prompt": "do"})])
+    tool("Agent", {"subagent_type": "implementer", "prompt": "do"}), say(f"**Judge**: skip: small {JUDGE_SECRET}")])
 # S3: card in a system record, skip line, then wrote a file.
 write(A, "s3-skip-then-write", [
     card_system("0.35.0"), human("tiny change"), say("playbook: skip: one line"),
@@ -124,10 +126,17 @@ write(B, "s13-two-named", [
     card_hook("0.35.0"), human("a two step job"),
     say("playbook: fixing-a-bug.md\nlater\nplaybook: writing-tests.md"), read_pb("0.35.0"),
     tool("Edit", {"file_path": "/x"})])
+# S14: changed a file, no judge line: a key with no colon, a mid-line mention, a fenced format, a bare
+# `judge:` and a `judge: skip:` with no reason are none of them a judge line.
+write(B, "s14-changed-no-judge", [human("edit it"), say("judge line missing on purpose\nthe judge: is mid-line\n```\njudge: <model> - <one line>\n```\njudge:\njudge: skip:"), tool("Write", {"file_path": "/x", "content": "y"})])
+# S15: changed a file; the judge line is in a sidechain only, so it is not the main session's.
+write(B, "s15-judge-sidechain", [human("edit it"), tool("Edit", {"file_path": "/x"}), say(f"judge: {JUDGE_SECRET}", side=True)])
+# S16: a judge line but nothing changed or delegated: not in the denominator.
+write(B, "s16-judge-no-edit", [human("what is this"), say(f"playbook: skip: a question\njudge: skip: nothing changed {JUDGE_SECRET}")])
 
 
 LABELS = ("sessions in the period", "with the card", "named a playbook", "named and opened it", "named, not opened",
-          "skipped, then changed files or delegated", "skipped", "no line")
+          "skipped, then changed files or delegated", "skipped", "no line", "changed files or delegated", "  with a judge line")
 
 
 def table(out):
@@ -149,19 +158,19 @@ assert rj.returncode == 0, rj.stderr
 rep = json.loads(rj.stdout)
 cols = rep["columns"]
 
-# Counted: S1 S2 S3 S4 S5 S6 S8 S11 S12 S13. Not counted: S7 (eval prompt), S10 (no human message); S9 is before the period.
+# Counted: S1 S2 S3 S4 S5 S6 S8 S11 S12 S13 S14 S15 S16. Not counted: S7 (eval prompt), S10 (no human message); S9 is before the period.
 assert rep["excluded"] == {"eval": 1, "no human message": 1}, rep["excluded"]
 assert (rep["since"], rep["until"]) == ("2026-11-22", "2026-11-30")
 # Versions: the card's first line wins; failing that the cache path the session opened; else unknown (last).
 assert list(cols) == ["0.33.0", "0.34.0", "0.35.0", "unknown", "all"], list(cols)
-want = {  # sessions, card, named, named_opened, named_not_opened, skipped, skipped_changed, no_line
-    "0.33.0": (1, 0, 1, 1, 0, 0, 0, 0),
-    "0.34.0": (1, 1, 0, 0, 0, 1, 0, 0),
-    "0.35.0": (5, 5, 3, 1, 2, 1, 1, 1),
-    "unknown": (3, 0, 2, 1, 1, 0, 0, 0),
-    "all": (10, 6, 6, 3, 3, 2, 1, 1),
+want = {  # sessions, card, named, named_opened, named_not_opened, skipped, skipped_changed, no_line, changed, judge
+    "0.33.0": (1, 0, 1, 1, 0, 0, 0, 0, 0, 0),
+    "0.34.0": (1, 1, 0, 0, 0, 1, 0, 0, 0, 0),
+    "0.35.0": (5, 5, 3, 1, 2, 1, 1, 1, 5, 2),
+    "unknown": (6, 0, 2, 1, 1, 1, 0, 2, 2, 0),
+    "all": (13, 6, 6, 3, 3, 3, 1, 3, 7, 2),
 }
-keys = ("sessions", "card", "named", "named_opened", "named_not_opened", "skipped", "skipped_changed", "no_line")
+keys = ("sessions", "card", "named", "named_opened", "named_not_opened", "skipped", "skipped_changed", "no_line", "changed", "judge")
 for name, nums in want.items():
     assert tuple(cols[name][k] for k in keys) == nums, (name, [cols[name][k] for k in keys])
 # The sidechain's edit and playbook line are not the main session's: S8 is counted, with no line and no change.
@@ -169,19 +178,25 @@ assert "s8-sidechain-only" not in cols["all"]["no_line_sessions"]
 # Named, not opened: file names and counts, and a name that is no plumb playbook is not printed.
 assert cols["all"]["not_opened_files"] == {"(not a plumb playbook)": 1, "investigation.md": 1, "writing-tests.md": 1}, cols["all"]["not_opened_files"]
 assert sorted(cols["all"]["not_opened_sessions"]) == ["s12-private-name", "s13-two-named", "s2-named-not-opened"]
-assert cols["all"]["no_line_sessions"] == ["s4-no-line"]
+assert cols["all"]["no_line_sessions"] == ["s4-no-line", "s14-changed-no-judge", "s15-judge-sidechain"], cols["all"]["no_line_sessions"]
 
 # The table: one cell per column, n/sessions, and named-and-opened also over named.
 t = table(out)
 assert set(t) == set(LABELS), sorted(t)
-assert t["sessions in the period"] == ["1", "1", "5", "3", "10"], t
-assert t["with the card"] == ["0/1", "1/1", "5/5", "0/3", "6/10"], t
-assert t["named a playbook"] == ["1/1", "0/1", "3/5", "2/3", "6/10"], t
-assert t["named and opened it"] == ["1/1 (1/1 named)", "0/1 (0/0 named)", "1/5 (1/3 named)", "1/3 (1/2 named)", "3/10 (3/6 named)"], t
-assert t["named, not opened"] == ["0/1", "0/1", "2/5", "1/3", "3/10"], t
-assert t["skipped"] == ["0/1", "1/1", "1/5", "0/3", "2/10"], t
-assert t["skipped, then changed files or delegated"] == ["0/1", "0/1", "1/5", "0/3", "1/10"], t
-assert t["no line"] == ["0/1", "0/1", "1/5", "0/3", "1/10"], t
+assert t["sessions in the period"] == ["1", "1", "5", "6", "13"], t
+assert t["with the card"] == ["0/1", "1/1", "5/5", "0/6", "6/13"], t
+assert t["named a playbook"] == ["1/1", "0/1", "3/5", "2/6", "6/13"], t
+assert t["named and opened it"] == ["1/1 (1/1 named)", "0/1 (0/0 named)", "1/5 (1/3 named)", "1/6 (1/2 named)", "3/13 (3/6 named)"], t
+assert t["named, not opened"] == ["0/1", "0/1", "2/5", "1/6", "3/13"], t
+assert t["skipped"] == ["0/1", "1/1", "1/5", "1/6", "3/13"], t
+assert t["skipped, then changed files or delegated"] == ["0/1", "0/1", "1/5", "0/6", "1/13"], t
+assert t["no line"] == ["0/1", "0/1", "1/5", "2/6", "3/13"], t
+# The judge rows: sessions that changed files or delegated (over all sessions), then how many of those wrote a
+# `judge:` line in the main session (over that count). A judge line in a sidechain, or in a session that changed
+# nothing, is not counted; a prose mention of "judge" is not a line.
+assert t["changed files or delegated"] == ["0/1", "0/1", "5/5", "2/6", "7/13"], t
+assert t["  with a judge line"] == ["0/0", "0/0", "2/5", "0/2", "2/7"], t
+assert cols["all"]["changed"] == 7 and cols["all"]["judge"] == 2, cols["all"]
 header = out.splitlines()[2].split()
 assert header == ["0.33.0", "0.34.0", "0.35.0", "unknown", "all"], header
 assert "named, not opened, by file: (not a plumb playbook) 1, investigation.md 1, writing-tests.md 1" in out, out
@@ -189,7 +204,7 @@ assert "no line, sessions: s4-no-line" in out and "not counted: eval 1, no human
 
 # Nothing a person or the model wrote, and no path outside the plugin, reaches stdout.
 for text in (out, rj.stdout):
-    for secret in (PROMPT_SECRET, ASSISTANT_SECRET, PATH_SECRET, NAME_SECRET, str(work), "pasted file", "9.9.9"):
+    for secret in (PROMPT_SECRET, ASSISTANT_SECRET, JUDGE_SECRET, PATH_SECRET, NAME_SECRET, str(work), "pasted file", "9.9.9"):
         assert secret not in text, secret
 
 # --until defaults to today: a session starting now is in the period and one before --since is not.
@@ -218,7 +233,7 @@ def one(name, records, sid="only", extra=()):
         write(name, more_sid, more_records, proj)
     r = run("--since", "2026-11-22", "--until", "2026-11-30", "--projects-dir", str(work / name), "--json")
     assert r.returncode == 0, r.stderr
-    for secret in (PROMPT_SECRET, ASSISTANT_SECRET, "UNIQUE-QUOTED"):
+    for secret in (PROMPT_SECRET, ASSISTANT_SECRET, JUDGE_SECRET, "UNIQUE-QUOTED"):
         assert secret not in r.stdout, (name, secret)
     return json.loads(r.stdout)
 
