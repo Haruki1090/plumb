@@ -107,6 +107,10 @@ is `plumb:failure-to-rule`.
 Prefer a proposal that moves a correction from a sentence to a check (an API change, a CI rule, a
 hook or a script). When a sentence is the only option, say why.
 
+Count `Corrections encoded` from the failure records closed in the period: the change that closed
+each is a check when it adds or changes code, a test, a hook, a script, a lint or CI rule, and a sentence
+when it changes only Markdown. A record with no linked closing change counts as unknown.
+
 ## 4. Write `review.md`
 
 ```markdown

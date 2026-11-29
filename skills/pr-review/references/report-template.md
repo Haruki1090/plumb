@@ -4,7 +4,7 @@ Shaped so it pastes straight into a GitHub review comment. If you visualize it i
 lose the information in these seven sections (visualizing is for readability, not for summarizing).
 The structure is never translated: keep `Blockers (BLOCK)`, `Fix before merge (FIX)`, `Recorded only
 (NOTE)`, `Residual risk accepted`, `What I did not look at`, `Recurring`, the table columns `#`, `Confidence`,
-`Where`, `How it breaks`, and confidence words `CONFIRMED` and `PLAUSIBLE` in English whatever
+`Where`, `How it breaks`, `Finding`, `Earlier occurrences`, `Handed to`, and confidence words `CONFIRMED` and `PLAUSIBLE` in English whatever
 language the prose uses, because tools read the structure.
 
 ---
@@ -58,7 +58,7 @@ when nothing did.
 
 | # | Finding | Earlier occurrences | Handed to |
 |---|---|---|---|
-| 1 | <# above> | <pull request, comment or commit links> | `plumb:failure-to-rule` |
+| 1 | <BLOCK n or FIX n> | <pull request, comment or commit links> | `plumb:failure-to-rule` |
 
 ---
 
