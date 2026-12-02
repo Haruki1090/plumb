@@ -42,6 +42,12 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   it (a fork or a resumed session) is captured with the split known. Within one capture run two known
   copies that disagree still conflict; across two runs each is compared with the stored unknown copy only
   (`docs/ledger.md`).
+- `plumb-config` reads a long unquoted value in linear time. It cut the trailing comment and the trailing
+  white space with two substitutions that an awk retries from every position of a long run of white space:
+  a 20,000-space value took about 2 s on one machine. `scripts/agent-route.py` gives the parser 5 s and
+  reads an empty value after that, so a rule that read such a key was off for that call. It now walks the
+  value once and cuts once. `scripts/test-plumb-config.py` compares the output with the old program's in
+  the C locale and a UTF-8 locale.
 
 ### Upgrade notes
 
