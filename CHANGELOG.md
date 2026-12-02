@@ -2,6 +2,54 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## [0.38.0] - 2026-12-02
+
+### Added
+
+- The PreToolUse hook on the `Agent` tool (`scripts/agent-route.py`) can refuse a call and send the work
+  to a pane lane. It is off unless `pane.route.types` (subagent type names) and `pane.session.env` (the
+  name of the environment variable the pane driver sets in a session it manages) are set. With
+  `pane.driver` and `role.implementer` set and that variable non-empty, a call to a listed type gets
+  `permissionDecision: "deny"`. The reason prints `pane.launch` and `pane.wait` verbatim, so the caller
+  has the launch line at the moment it reached for a subagent. Two things let a call through: a line
+  `pane: skip: <reason>` in the prompt (the visible skip), and `PLUMB_LANE` set in the environment (a
+  lane's own subagents). Measured on one machine over 2026-11-18 to 12-02: with `pane.driver` and
+  `role.implementer` set the whole time, main sessions started `implementer` and `general-purpose` work as
+  `Agent` subagents 168 times in 69 sessions and as pane lanes in 16 sessions. `docs/role-map.md`, "When
+  the hook refuses an Agent call"; one new `hook` row in `docs/enforcement.tsv`; `plumb-doctor` reports
+  whether the route is on.
+
+### Fixed
+
+- The ledger records the advisor tool's requests. Claude Code's advisor tool sends the conversation to a
+  second model, and a transcript holds that call's tokens only in `message.usage.iterations`, as entries of
+  type `advisor_message`. The capture read the top-level numbers only, which are the sum of the `message`
+  entries (169 of 169 messages measured), so the advisor's tokens were in no record, no total and no
+  frontier share. Each `advisor_message` entry is now one record with its own model and tokens, role
+  `advisor` (called by the main session) or `advisor_subagent`, and id `claude-advisor:<message.id>:<n>`.
+  `plumb-ledger report` shows it under `advisor` and `advisor:subagent:<type>`; the agents table of
+  `plumb-ledger views` gives it a row with no thread and no median, and the tasks table puts its cost on
+  the caller's side. On the same machine and period this was 223 calls, 35.6M input tokens and 1.8M output
+  tokens, all on one frontier model.
+- The ledger prices the message that called the advisor. A message with several iterations carries a
+  top-level `cache_creation` split that holds the first iteration's figures only, so the split did not add
+  up to `cache_creation_input_tokens`, the cache writes were recorded as unknown and the request had no
+  cost. When the top-level split is missing or does not add up, and every `message` iteration has both
+  figures, and they sum to exactly the top-level total, the capture uses the summed split.
+- Two copies of one request id that differ only because one has both cache writes unknown and the other has
+  both known are not an id conflict. `plumb-ledger report` and `views` keep the known copy. A stored record
+  is never rewritten: a request captured before this release keeps its unknown cost unless another copy of
+  it (a fork or a resumed session) is captured with the split known. Within one capture run two known
+  copies that disagree still conflict; across two runs each is compared with the stored unknown copy only
+  (`docs/ledger.md`).
+
+### Upgrade notes
+
+- Sessions captured before this release are read only from their saved offset, so their advisor requests
+  stay uncounted and the messages that called the advisor stay unpriced.
+- An older plumb reads the two advisor roles as `main`. Update every reader of the store (other machines,
+  the store's CI) before comparing role tables across versions.
+
 ## [0.37.0] - 2026-12-02
 
 ### Added
