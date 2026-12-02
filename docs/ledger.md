@@ -86,7 +86,7 @@ its repository. Nothing is written under a product repository.
 
 **Identity.** Claude `claude:<message.id>`, because `requestId` is absent on many records and mixing
 the two keys double-counts; Codex `codex:<session>:<n>`, never merged across sessions; OpenCode
-`opencode:<message id>`; an advisor request of Claude has its own (above). The copies of
+`opencode:<message id>`; an advisor request of Claude has its own (below). The copies of
 one request (one per content block, or in a forked transcript) count once. Copies whose usage differs are kept
 once and reported as conflicts (but for a copy that only lacks the cache writes: **Cache writes**,
 below). A request with no id is kept and counted as unidentified; identical unidentified rows are separate requests and all of them are exported and counted.
@@ -118,11 +118,13 @@ their `transcript` and `worktree_at_capture` values.
 |---|---|---|
 | `main` | one of the session's own thread | `null` |
 | `subagent` | one of an agent's thread | that agent's |
-| `advisor` | Claude only: a call of the advisor tool to a second model (below) | those of the message that called it: `null` when the main session did |
+| `advisor` | Claude only: a call of the advisor tool to a second model (below), made by the main session | `null` |
+| `advisor_subagent` | the same, made by a subagent | those of the message that called it; either is `null` where the transcript does not say |
 
-A record with no `role`, or one that is none of the three, reads as `main`. A plumb from before
-`advisor` reads that value as `main` too, and writes it so when it exports the session, so update
-every machine and job that reads or writes the store.
+The role alone says who called the advisor, by the same test that makes the message's own record
+`main` or `subagent`. A record with no `role`, or one that is none of these, reads as `main`. A plumb
+from before the two advisor roles reads them as `main` too, and writes them so when it exports the
+session, so update every machine and job that reads or writes the store.
 
 **Cache writes (Claude).** `cache_write_5m` and `cache_write_1h` are the `cache_creation` breakdown
 of a usage object: with no breakdown all of `cache_creation_input_tokens` is 5-minute, and a
@@ -138,18 +140,25 @@ attribution, whether either is pending, exported or in the store. Neither case i
 two copies of an id with the same model, input, output and cache read, one with both cache writes
 unknown and the other with both known, are one request, one of them less known. Read again in its
 own session (a transcript replaced or its state lost, a later line of a message already stored) it
-is a repeat like any other. Every other difference is a conflict. A plumb from before this rule
-counts such a pair as a conflict.
+is a repeat like any other. Every other difference in model or tokens between copies that are
+compared is a conflict; but a capture run compares with the held record, so where that one says
+unknown, two copies that split its cache writes differently conflict when one run reads both and
+not when separate runs of its session do. A plumb from before this rule counts a known and an
+unknown copy as a conflict.
 
 **Advisor requests (Claude).** Claude Code's advisor tool sends the conversation to a second model.
 The call's tokens are not in the assistant record's top-level `message.usage` numbers, which are the
 sum of the `message` entries of `message.usage.iterations`; they are in the entries of that list
-whose `type` is `advisor_message`. Each such entry becomes one more record beside the message's own.
+whose `type` is `advisor_message`. Each such entry becomes one more record beside the message's own,
+`advisor` or `advisor_subagent`.
 `model` and the token fields come from the entry, with the cache-write rule of one usage object
 (above; no iterations stand in for an entry's breakdown). `time`, `session`, `runtime`,
 `remote_session`, `repository`, `branch` and `attribution_source` are the message's. The id is
-`claude:<message.id>:advisor:<n>`, where `n` counts the message's `advisor_message` entries from 0,
-so the repeats of a message count once; a message with no id gives an advisor record with no id.
+`claude-advisor:<message.id>:<n>`, where `n` counts the message's `advisor_message` entries from 0,
+so the repeats of a message count once; no message's own id starts that way. Where that does not fit
+a record id (longer than 200 characters, or a character the allowlist refuses) it is
+`claude-advisor-sha256:<SHA-256 of message.id, in hex>:<n>`. A message with no id gives an advisor
+record with no id.
 An entry with no token number gives no record, and a list that is missing, empty or of another shape
 means no advisor request.
 
@@ -492,7 +501,7 @@ under `--out` would be committed with the tables); `--store-cache <dir>` names o
 | `tasks.md`, `tasks.csv` | One row per task: repository, head ref, pull request, attribution mix, sessions, requests, active time, span, cost, cost by model family, main / subagent cost (an advisor request's cost is on the side of the thread that called it) |
 | `days.md`, `days.csv` | One row per day of the period in the time zone, empty days included: requests, active time, cost, cost by model family |
 | `models.md`, `models.csv` | One row per model: requests, cost, share, tokens by kind |
-| `agents.md`, `agents.csv` | One row per role (main, subagent or advisor), agent type and model: threads, requests, cost, share, median context of a thread's first request and of its largest. A thread is a session (main) or one agent of a session (subagent); one that used two models counts in both rows. An advisor request is not a thread and is not counted in any thread's figures: advisor rows have the caller's agent type (`-` for the main session, `unknown` for a subagent whose type is not known), 0 threads and no median. `agents.md` says how to read it: an agent type runs on the main model when neither the call, its definition nor `CLAUDE_CODE_SUBAGENT_MODEL` decides its model, and the table cannot show whether a model was inherited. A request with a missing context part has an unknown context, not 0, and is left out of the medians |
+| `agents.md`, `agents.csv` | One row per role (main, subagent or advisor, which holds both advisor roles), agent type and model: threads, requests, cost, share, median context of a thread's first request and of its largest. A thread is a session (main) or one agent of a session (subagent); one that used two models counts in both rows. An advisor request is not a thread and is not counted in any thread's figures: advisor rows have the caller's agent type (`-` for the main session, `unknown` for a subagent whose type is not known), 0 threads and no median. `agents.md` says how to read it: an agent type runs on the main model when neither the call, its definition nor `CLAUDE_CODE_SUBAGENT_MODEL` decides its model, and the table cannot show whether a model was inherited. A request with a missing context part has an unknown context, not 0, and is left out of the medians |
 | `sessions.csv` | One row per session: runtime, session, remote session, repositories, branches, first and last request, active time, cost, assigned pull requests |
 
 The Markdown tables are for reading: the 50 costliest rows (a day table lists its 50 latest days, oldest

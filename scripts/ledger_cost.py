@@ -56,7 +56,9 @@ TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_
 # `transcript` and `worktree_at_capture` are no longer written but old records in stores hold them.
 SOURCES = ("reflog", "transcript", "worktree_at_capture", "unknown")
 RUNTIMES = ("claude", "codex", "opencode")
-ROLES = ("main", "subagent", "advisor")   # `advisor`: a call to the second model of Claude Code's advisor tool
+# A call to the second model of Claude Code's advisor tool, by who called it: the main session or a subagent.
+ADVISOR_ROLES = ("advisor", "advisor_subagent")
+ROLES = ("main", "subagent", *ADVISOR_ROLES)
 SWEPT = ("codex", "opencode")   # the runtimes `capture --sweep` reads; Claude is captured by its own Stop hook
 FRONTIER = ("fable", "mythos", "opus")
 SAFE = re.compile(r"[\w./@+:#=,%~\-\[\]]{1,200}")
@@ -728,9 +730,16 @@ def claude_identity(request: dict[str, Any]) -> str | None:
 
 
 def claude_advisor_identity(request: dict[str, Any]) -> str | None:
-    """`claude:<message.id>:advisor:<position>`; None, as for the message, when it has no id."""
-    identity = claude_identity(request)
-    return clean(f"{identity}:advisor:{request['position']}") if identity else None
+    """`claude-advisor:<message.id>:<position>`, a prefix no message's own identity (`claude:...`)
+    starts with. When that does not fit a record id (too long, or a character clean() refuses), the
+    message id gives way to its SHA-256 under a prefix of its own, so the request keeps an id: an
+    advisor request without one would be counted once per line of its message. None for a message
+    with no id."""
+    message_id, position = request["message_id"], request["position"]
+    if not message_id:
+        return None
+    digest = hashlib.sha256(message_id.encode("utf-8", "surrogatepass")).hexdigest()
+    return clean(f"claude-advisor:{message_id}:{position}") or f"claude-advisor-sha256:{digest}:{position}"
 
 
 def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture,
@@ -759,13 +768,22 @@ def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture
             if identity is not None and identity in capture.known:
                 capture.counts["duplicates"] += 1
                 tokens, held = request_tokens(request), capture.known[identity]
-                if tokens != held and not same_request_less_known(tokens, held) and identity not in capture.conflicts:
-                    capture.conflicts.append(identity)
+                if tokens != held:
+                    if not same_request_less_known(tokens, held):
+                        if identity not in capture.conflicts:
+                            capture.conflicts.append(identity)
+                    elif held[-2:] == (None, None):
+                        # The held record stays as it is; the rest of this run compares with the
+                        # known split, so a later copy that splits it differently conflicts.
+                        capture.known[identity] = tokens
                 continue
             sidechain = request["sidechain"] or not is_main
             attribution = checkouts.attribute(rec, meta)
             agent_id = (clean(request["agent_id"], 100) or file_agent) if sidechain else None
-            role = "advisor" if advisor else "subagent" if sidechain else "main"
+            if advisor:
+                role = "advisor_subagent" if sidechain else "advisor"
+            else:
+                role = "subagent" if sidechain else "main"
             capture.add(request, role, agent_type if sidechain else None, agent_id, attribution, identity)
     return end, end - offset
 
@@ -1972,21 +1990,18 @@ def place_request(record: dict[str, Any], moment: datetime | None,
 # ---------------------------------------------------------------- report
 
 def calling_thread(record: dict[str, Any]) -> str:
-    """`main` or `subagent`: the thread that made a request. An advisor request carries the agent
-    type and id of the message that called it, and the main session's messages have neither."""
-    if record["role"] != "advisor":
-        return record["role"]
-    return "main" if record["agent_type"] is None and record["agent_id"] is None else "subagent"
+    """`main` or `subagent`: the thread that made a request, or that called the advisor for it. The
+    role alone says it; a sidechain record need not name its agent."""
+    return "subagent" if record["role"] in ("subagent", "advisor_subagent") else "main"
 
 
 def role_label(record: dict[str, Any]) -> str:
     """The row of "by role and agent type": `main`, `subagent:<type>`, `advisor` (called by the main
     session) or `advisor:subagent:<type>`."""
-    thread = calling_thread(record)
-    label = "main" if thread == "main" else f"subagent:{record['agent_type'] or 'unknown'}"
-    if record["role"] != "advisor":
-        return label
-    return "advisor" if thread == "main" else f"advisor:{label}"
+    if calling_thread(record) == "main":
+        return record["role"]
+    label = f"subagent:{record['agent_type'] or 'unknown'}"
+    return f"advisor:{label}" if record["role"] in ADVISOR_ROLES else label
 
 
 def zone_for(tz_name: str | None) -> tuple[Any, str]:
