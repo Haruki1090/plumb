@@ -2,6 +2,36 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## [0.37.0] - 2026-12-02
+
+### Added
+
+- `plumb-entry-audit` also counts the judge line: how many sessions changed files or delegated, and how
+  many of those wrote a `judge:` line in the main session (counts only, never the line's text). A
+  line inside a fenced block, a bare `judge:` and a `judge: skip:` with no reason do not count.
+  `plumb:retro`'s `Entry fired` row names the judge share. The judge rule stays prose in
+  `docs/enforcement.tsv`: a count measures it but fails nothing.
+- `playbooks/writing-tests.md` names one more test that protects nothing, the stopwatch: a wall-clock bound
+  standing in for a structural promise (does not wait, does not block). The hook-latency case under Fixed
+  was one.
+
+### Changed
+
+- `assets/prices.json`: a new version `2026-12-02`, effective `2026-12-01T00:00:00Z`, prices `gpt-5.6-sol` at the
+  OpenAI API's standard tier now that OpenAI's pages no longer list its promotional price ($5 input, $0.50 cache read, $30 output per MTok,
+  against $4, $0.40, $20; $10, $1.00, $45 above 272K input tokens), read from OpenAI's pricing and model pages on
+  2026-12-02. Every other model is copied forward unchanged, so no other cost changes; every priced row from 2026-12-01 UTC on
+  carries `price_version` `2026-12-02` (a warehouse that merges on `id` replaces them). The promotion's end is taken as
+  the end of 2026-11-30 UTC, from the pricing page as read on 2026-11-18; the page gave no time zone.
+
+### Fixed
+
+- `selftest` shows a failing suite's own `NG` lines (or its last 15 lines) under its `NG` line, instead of
+  discarding them; a flaky failure used to leave no record of which assertion failed.
+- The hook-latency case in the ledger selftest no longer fails on a busy machine: it checks that the hook
+  returns before a slow capture has finished, and reports the hook's time (loose ceiling, p95 under 1 s)
+  instead of asserting a 200 ms p95. `docs/ledger.md` no longer claims a 30 ms p95 for the hook.
+
 ## [0.36.0] - 2026-11-29
 
 ### Added
@@ -24,24 +54,6 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   all. It prints counts, playbook file names and session ids only, never prompt text; it reads the card
   only from the SessionStart hook's output, counts each session id once, and leaves out process-eval runs
   and sidechains. `plumb:retro`'s Numbers table gains an `Entry fired` row from it.
-- `plumb-entry-audit` also counts the judge line: how many sessions changed files or delegated, and how
-  many of those wrote a `judge:` line in the main session (counts only, never the line's text). A
-  line inside a fenced block, a bare `judge:` and a `judge: skip:` with no reason do not count.
-  `plumb:retro`'s `Entry fired` row names the judge share. The judge rule stays prose in
-  `docs/enforcement.tsv`: a count measures it but fails nothing.
-
-- `playbooks/writing-tests.md` names one more test that protects nothing, the stopwatch: a wall-clock bound
-  standing in for a structural promise (does not wait, does not block). The hook-latency case under Fixed
-  was one.
-
-### Changed
-
-- `assets/prices.json`: a new version `2026-12-02`, effective `2026-12-01T00:00:00Z`, prices `gpt-5.6-sol` at the
-  OpenAI API's standard tier now that OpenAI's pages no longer list its promotional price ($5 input, $0.50 cache read, $30 output per MTok,
-  against $4, $0.40, $20; $10, $1.00, $45 above 272K input tokens), read from OpenAI's pricing and model pages on
-  2026-12-02. Every other model is copied forward unchanged, so no other cost changes; every priced row from 2026-12-01 UTC on
-  carries `price_version` `2026-12-02` (a warehouse that merges on `id` replaces them). The promotion's end is taken as
-  the end of 2026-11-30 UTC, from the pricing page as read on 2026-11-18; the page gave no time zone.
 
 ### Fixed
 
@@ -51,11 +63,6 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   an error for that run alone, as a non-zero exit already was; one killed at the timeout after it
   wrote its result is scored. Runs with an error are left out of the scored fractions, and the table
   shows how many there were.
-- `selftest` shows a failing suite's own `NG` lines (or its last 15 lines) under its `NG` line, instead of
-  discarding them; a flaky failure used to leave no record of which assertion failed.
-- The hook-latency case in the ledger selftest no longer fails on a busy machine: it checks that the hook
-  returns before a slow capture has finished, and reports the hook's time (loose ceiling, p95 under 1 s)
-  instead of asserting a 200 ms p95. `docs/ledger.md` no longer claims a 30 ms p95 for the hook.
 
 ## [0.35.0] - 2026-11-29
 
