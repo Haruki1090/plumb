@@ -435,6 +435,16 @@ def _():
         assert_falls_through({**WORKER, "prompt": prompt})
 
 
+@case("CRLF line endings: a skip line led by a tab and a space counts")
+def _():
+    assert_falls_through({**WORKER, "prompt": "x\r\n\t pane: skip: reason\r\n"})
+
+
+@case("CRLF line endings: a carriage return is not a reason, and the reason on the next line does not count")
+def _():
+    refusal(call({**WORKER, "prompt": "pane: skip: \r\nreason"}, pane_config(), extra=INSIDE)[1])
+
+
 BLANK_LINES = {"subagent_type": "Explore", "prompt": "\n" * 100000 + "x"}
 
 
