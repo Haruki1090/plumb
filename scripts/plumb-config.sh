@@ -39,6 +39,17 @@
 #   worker.rules.types      = <types>   comma-separated subagent type names (for example `implementer`)
 #                                        whose prompts the Agent hook gives the worker-rules line;
 #                                        unset = off
+#   pane.route.types        = <types>   comma-separated subagent type names whose Agent call the hook
+#                                        refuses, so the work starts as a pane lane. Needs pane.driver,
+#                                        role.implementer and pane.session.env; a `pane: skip: <reason>`
+#                                        line in the prompt lets the call through (docs/role-map.md);
+#                                        unset = off
+#   pane.session.env        = <NAME>    the name of the environment variable the pane driver sets
+#                                        inside a session it manages; the refusal applies only while
+#                                        that variable is non-empty; unset = off
+#   pane.launch             = <line>    how to start role.implementer as a lane through the driver;
+#                                        the refusal prints it verbatim
+#   pane.wait               = <line>    how to wait on lanes; the refusal prints it verbatim
 #   session.card            = off       print no session card at the start of a session
 #                                        (scripts/session-card.py; on unless `off`;
 #                                        PLUMB_SESSION_CARD=off in the environment does the same)

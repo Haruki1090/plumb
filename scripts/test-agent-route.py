@@ -4,8 +4,9 @@
     python3 -B scripts/test-agent-route.py
 
 One `ok` / `NG` line per case; exit 1 when any case is NG. The hook gets its JSON on stdin and
-reads role.explorer.model and worker.rules.types from a throwaway config (PLUMB_CONFIG). No network
-and no `claude`.
+reads role.explorer.model, worker.rules.types and the pane route keys from a throwaway config
+(PLUMB_CONFIG). PLUMB_LANE and the suite's own marker variable are not inherited from the caller; a
+case that needs one sets it. No network and no `claude`.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 HOOK = HERE / "agent-route.py"
 ROOT = Path(tempfile.mkdtemp(prefix="plumb-agent-route-test-"))
 FAILED: list[str] = []
+SESSION_ENV = "PLUMB_TEST_PANE_SESSION"
 
 
 def case(name: str):
@@ -47,17 +49,18 @@ def config(text: str | None) -> Path:
     return path
 
 
-def run(stdin: str, cfg: Path, hook: Path = HOOK) -> tuple[int, str]:
-    env = {**os.environ, "PLUMB_CONFIG": str(cfg)}
+def run(stdin: str, cfg: Path, hook: Path = HOOK, extra: dict[str, str] | None = None) -> tuple[int, str]:
+    env = {key: value for key, value in os.environ.items() if key not in ("PLUMB_LANE", SESSION_ENV)}
+    env.update({"PLUMB_CONFIG": str(cfg), **(extra or {})})
     out = subprocess.run([sys.executable, str(hook)], input=stdin, capture_output=True, text=True, env=env, timeout=30)
     return out.returncode, out.stdout
 
 
-def call(tool_input, cfg: Path, hook: Path = HOOK) -> tuple[int, str]:
+def call(tool_input, cfg: Path, hook: Path = HOOK, extra: dict[str, str] | None = None) -> tuple[int, str]:
     event = {"hook_event_name": "PreToolUse", "tool_name": "Agent"}
     if tool_input is not None:
         event["tool_input"] = tool_input
-    return run(json.dumps(event), cfg, hook)
+    return run(json.dumps(event), cfg, hook, extra)
 
 
 def assert_silent(code: int, out: str) -> None:
@@ -259,6 +262,169 @@ def _():
         assert_silent(*run(stdin, cfg))
     assert_silent(*call(None, cfg))
     assert_silent(*call({"subagent_type": ["implementer"], "prompt": "x"}, cfg))
+
+
+# ---- pane route: opt-in through pane.route.types and pane.session.env ----
+
+PANE = {
+    "pane.route.types": "implementer, general-purpose",
+    "pane.session.env": SESSION_ENV,
+    "pane.driver": "pane-driver",
+    "role.implementer": "lane-agent --interactive",
+    "pane.launch": "pane-driver start --env PLUMB_LANE=1 -- lane-agent <brief path>",
+    "pane.wait": "pane-driver wait <lane name>",
+}
+INSIDE = {SESSION_ENV: "session-1"}
+SKIPPED = {**WORKER, "prompt": "add the flag\npane: skip: read-only search"}
+
+
+def pane_config(**changes: str | None) -> Path:
+    """PANE as a config file. A keyword is a key with `_` for `.`; None drops the key."""
+    keys = dict(PANE)
+    for name, value in changes.items():
+        key = name.replace("_", ".")
+        if value is None:
+            del keys[key]
+        else:
+            keys[key] = value
+    return config("".join(f"{key} = {value}\n" for key, value in keys.items()))
+
+
+def refusal(out: str) -> str:
+    assert out.count("\n") == 1, f"not exactly one line: {out!r}"
+    result = json.loads(out)
+    assert list(result) == ["hookSpecificOutput"], result
+    specific = result["hookSpecificOutput"]
+    assert set(specific) == {"hookEventName", "permissionDecision", "permissionDecisionReason"}, specific
+    assert specific["hookEventName"] == "PreToolUse" and specific["permissionDecision"] == "deny", specific
+    reason = specific["permissionDecisionReason"]
+    assert isinstance(reason, str) and "\n" not in reason, reason
+    return reason
+
+
+def assert_falls_through(tool_input, changes: dict | None = None, extra: dict[str, str] | None = None) -> None:
+    """Behaviours 1 and 2 run: with the type also in worker.rules.types, the marker comes back."""
+    cfg = pane_config(worker_rules_types="implementer, general-purpose, Plan", **(changes or {}))
+    code, out = call(tool_input, cfg, extra=INSIDE if extra is None else extra)
+    assert code == 0, code
+    assert updated_input(out) == {**tool_input, "prompt": f"{MARKER}\n\n{tool_input['prompt']}"}, out
+
+
+@case("the four pane keys unset: listed and unlisted types behave as before and no permissionDecision appears")
+def _():
+    cfg = config("pane.driver = pane-driver\nrole.implementer = lane-agent\nworker.rules.types = implementer\n"
+                 "role.explorer.model = haiku\n")
+    code, out = call(WORKER, cfg, extra=INSIDE)
+    assert code == 0 and "permissionDecision" not in out, (code, out)
+    assert out == json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {
+        **WORKER, "prompt": f"{MARKER}\n\n{WORKER['prompt']}"}}}) + "\n", out
+    assert updated_input(call(EXPLORE, cfg, extra=INSIDE)[1]) == {**EXPLORE, "model": "haiku"}
+    assert_silent(*call({**WORKER, "subagent_type": "general-purpose"}, cfg, extra=INSIDE))
+
+
+@case("a listed type is refused when every condition holds: one JSON object, the three fields, the config in the reason")
+def _():
+    for kind in ("implementer", "general-purpose"):
+        code, out = call({**WORKER, "subagent_type": kind}, pane_config(), extra=INSIDE)
+        assert code == 0, code
+        reason = refusal(out)
+        assert reason == (
+            f"plumb: this session can drive panes (pane.driver = pane-driver, ${SESSION_ENV} is set), "
+            f"so {kind} work starts as a visible lane, not a subagent. "
+            f"Write the brief to a file and start role.implementer in the task's worktree: {PANE['pane.launch']} "
+            f"Wait: {PANE['pane.wait']} "
+            "Independent pieces get one lane each, in separate worktrees, started in the same reply. "
+            "If a subagent is right here (the owner asked for one, or the work is short and read-only), send the "
+            "call again with a line `pane: skip: <reason>` in the prompt and say the skip in your reply."), reason
+
+
+@case("a refused call gets neither the model nor the marker: behaviours 1 and 2 are not applied")
+def _():
+    cfg = pane_config(pane_route_types="Explore", worker_rules_types="Explore", role_explorer_model="haiku")
+    reason = refusal(call(EXPLORE, cfg, extra=INSIDE)[1])
+    assert "so Explore work" in reason, reason
+
+
+@case("pane.launch unset: the reason carries the role.implementer value instead")
+def _():
+    reason = refusal(call(WORKER, pane_config(pane_launch=None), extra=INSIDE)[1])
+    assert ("Write the brief to a file and start role.implementer (lane-agent --interactive) in the task's "
+            "worktree through the pane driver, following its installed instructions. Wait: ") in reason, reason
+    assert PANE["pane.launch"] not in reason, reason
+
+
+@case("pane.wait unset: no Wait: sentence")
+def _():
+    reason = refusal(call(WORKER, pane_config(pane_wait=None), extra=INSIDE)[1])
+    assert "Wait:" not in reason and f"{PANE['pane.launch']} Independent pieces" in reason, reason
+
+
+@case("an unlisted type is left to behaviours 1 and 2, and a name must match exactly")
+def _():
+    assert_falls_through({**WORKER, "subagent_type": "Plan"})
+    for kind in ("implementer-2", "Implementer", "impl"):
+        assert_silent(*call({**WORKER, "subagent_type": kind}, pane_config(), extra=INSIDE))
+
+
+@case("a listed call with no prompt or a non-string prompt, or a non-string type, is left alone")
+def _():
+    for tool_input in ({"subagent_type": "implementer"}, {"subagent_type": "implementer", "prompt": None},
+                       {"subagent_type": "implementer", "prompt": ["a"]}, {"subagent_type": ["implementer"], "prompt": "x"}):
+        assert_silent(*call(tool_input, pane_config(), extra=INSIDE))
+
+
+for key in ("pane_driver", "role_implementer", "pane_session_env", "pane_route_types"):
+    for value in (None, ""):
+        @case(f"{key.replace('_', '.')} {'unset' if value is None else 'empty'}: left to behaviours 1 and 2")
+        def _(key=key, value=value):
+            assert_falls_through(WORKER, {key: value})
+
+
+@case("the variable pane.session.env names is unset: left to behaviours 1 and 2")
+def _():
+    assert_falls_through(WORKER, extra={})
+
+
+@case("the variable pane.session.env names is empty: left to behaviours 1 and 2")
+def _():
+    assert_falls_through(WORKER, extra={SESSION_ENV: ""})
+
+
+@case("PLUMB_LANE set: a lane's own subagent is left to behaviours 1 and 2; PLUMB_LANE empty does not count")
+def _():
+    assert_falls_through(WORKER, extra={**INSIDE, "PLUMB_LANE": "1"})
+    refusal(call(WORKER, pane_config(), extra={**INSIDE, "PLUMB_LANE": ""})[1])
+
+
+@case("a prompt with a `pane: skip: <reason>` line is left to behaviours 1 and 2, indented or not")
+def _():
+    for prompt in ("pane: skip: read-only search", "add the flag\npane: skip: read-only search",
+                   "add the flag\n   pane: skip: owner asked\nmore"):
+        assert_falls_through({**WORKER, "prompt": prompt})
+    assert_silent(*call(SKIPPED, pane_config(), extra=INSIDE))
+
+
+@case("the skip line after the worker-rules marker counts, and the marker is still added when it is missing")
+def _():
+    cfg = pane_config(worker_rules_types="implementer")
+    assert updated_input(call(SKIPPED, cfg, extra=INSIDE)[1]) == {**SKIPPED, "prompt": f"{MARKER}\n\n{SKIPPED['prompt']}"}
+    assert_silent(*call({**SKIPPED, "prompt": f"{MARKER}\n\n{SKIPPED['prompt']}"}, cfg, extra=INSIDE))
+    refusal(call({**WORKER, "prompt": f"{MARKER}\n\nadd the flag"}, cfg, extra=INSIDE)[1])
+
+
+@case("`pane: skip:` with no reason, or the phrase in the middle of a line, is not a skip")
+def _():
+    for prompt in ("pane: skip:", "pane: skip: ", "pane: skip:   \nadd the flag", "pane: skip: \nadd the flag",
+                   "please pane: skip: x", "`pane: skip: x`"):
+        refusal(call({**WORKER, "prompt": prompt}, pane_config(), extra=INSIDE)[1])
+
+
+@case("malformed stdin or an odd tool_input with the pane keys set prints nothing and exits 0")
+def _():
+    cfg = pane_config()
+    for stdin in ("not json {", "", "[]", '{"tool_input": "implementer"}', '{"tool_input": null}'):
+        assert_silent(*run(stdin, cfg, extra=INSIDE))
+    assert_silent(*call(None, cfg, extra=INSIDE))
 
 
 HOOK_COMMAND ='python3 "${CLAUDE_PLUGIN_ROOT}/scripts/agent-route.py" || true'

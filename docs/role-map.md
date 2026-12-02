@@ -35,10 +35,11 @@ The built-in `Explore` agent skips step 3: the variable does not change it, so a
 the variable still runs `Explore` on the main session's model. That is why `role.explorer.model` is
 enforced by a hook rather than by a sentence here. The hook (`scripts/agent-route.py`, a PreToolUse
 hook on the `Agent` tool) adds `model` to the input of an `Explore` call that has none and, unless
-`worker.rules.types` is set (next section), does nothing else: other agent types, a call that already
-names a model, an unset key, a value that is not an alias, or any error leave the call as it was. It
-writes no permission decision, so it never changes whether the call is allowed. The `Agent` tool
-accepts only aliases for `model`, which is why the key does too.
+`worker.rules.types` (below) or the pane route keys ([When the hook refuses an Agent
+call](#when-the-hook-refuses-an-agent-call)) are set, does nothing else: other agent types, a call
+that already names a model, an unset key, a value that is not an alias, or any error leave the call as
+it was. Adding `model` writes no permission decision; only the pane route does, and only to refuse.
+The `Agent` tool accepts only aliases for `model`, which is why the key does too.
 
 **`worker.rules.types` is off unless it is set.** It lists subagent types, separated by commas
 (`worker.rules.types = implementer, general-purpose`). For a call whose `subagent_type` is listed
@@ -127,7 +128,8 @@ implementation whose range and acceptance are already fixed. That split is what 
 `role.implementer` point at a lighter model tier than the main session; which tier fits is the
 owner's call and lives in the config, not here.
 
-Where it runs, first match wins:
+Where it runs, first match wins (the hook can enforce route 1:
+[When the hook refuses an Agent call](#when-the-hook-refuses-an-agent-call)):
 
 1. `role.implementer` is set and `pane.driver` is usable (its managed-session check passes): start
    the command as an agent in a new pane through the driver, in the task's worktree, without
@@ -154,6 +156,42 @@ In every route:
   step 1 for the shared-write inventory).
 - A configured key chooses where the implementer runs. It does not authorize starting one: the
   playbook that calls for the implementer role does, as it does for an `Agent` subagent.
+
+### When the hook refuses an Agent call
+
+**Off unless `pane.route.types` and `pane.session.env` are set.** Route 1 above is prose, and prose
+does not stop a subagent from being started instead. With these keys the PreToolUse hook on the
+`Agent` tool (`scripts/agent-route.py`) refuses such a call and says how to start the lane.
+
+| Key | What it holds |
+|---|---|
+| `pane.route.types` | `Agent` subagent type names, separated by commas, matched exactly (read like `worker.rules.types`) |
+| `pane.session.env` | The **name** of an environment variable the driver sets inside a session it manages (the managed-session marker of "Observable terminal execution") |
+| `pane.launch` | One line: how to start `role.implementer` as a lane through the driver. Printed verbatim, placeholders included. Unset: the refusal names the `role.implementer` command instead |
+| `pane.wait` | One line: how to wait on lanes. Printed verbatim. Unset: the refusal says nothing about waiting |
+
+    pane.route.types = implementer, general-purpose
+    pane.session.env = PANE_DRIVER_SESSION
+    pane.launch      = pane-driver start --env PLUMB_LANE=1 -- <implementer command> <brief path>
+    pane.wait        = pane-driver wait <lane name>
+
+The hook refuses the call only when all six hold:
+
+1. `subagent_type` is listed in `pane.route.types`.
+2. `prompt` is a string.
+3. `pane.driver` and `role.implementer` are both set.
+4. `pane.session.env` is set, and the variable it names is non-empty in the hook's environment.
+   Outside a managed session the subagent route stays open.
+5. `PLUMB_LANE` is unset or empty. **Have the launch command set it in the lane** (`PLUMB_LANE=1`),
+   so that a lane's own subagents are not rerouted.
+6. No line of the prompt reads `pane: skip: <reason>` (at the start of the line, leading space
+   allowed, with a reason). **This is the visible skip**: use it when the owner asked for a subagent,
+   or the work is short and read-only, and say the skip in the reply.
+
+A refused call gets neither the `Explore` model nor the worker-rules line, since it does not run.
+When any of the six fails, the hook treats the call as it does without these keys: a call that
+carries the skip line still gets the `Explore` model and the worker-rules line where they apply. Any
+error leaves the call as it was.
 
 ## The design role
 

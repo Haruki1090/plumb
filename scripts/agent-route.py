@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for the Agent tool: two independent behaviours, the second of them opt-in.
+"""PreToolUse hook for the Agent tool: three behaviours, the second and third of them opt-in.
 
 Claude Code runs a built-in Explore subagent on the main session's model, and the
 CLAUDE_CODE_SUBAGENT_MODEL environment variable does not change it. A PreToolUse hook can: it
 answers with `updatedInput`, the whole tool input plus whatever it changes, and Claude Code runs
 the call with that. See docs/role-map.md.
 
-Reads the hook JSON on stdin and prints nothing and exits 0 (it never blocks, delays or changes a
-call) unless one of these applies. Both can apply to one call; then one `updatedInput` carries both.
+Reads the hook JSON on stdin and prints nothing and exits 0 (the call goes ahead as it was) unless
+one of these applies. 3 is evaluated first; when it applies the call is refused and 1 and 2 are not
+applied. 1 and 2 can both apply to one call; then one `updatedInput` carries both.
 
 1. Explorer model (on by default, only when role.explorer.model is set). All of these hold:
    - tool_input.subagent_type is "Explore"
@@ -27,13 +28,24 @@ call) unless one of these applies. Both can apply to one call; then one `updated
    on the result changes nothing. A rule the delegate must follow cannot depend on the coordinator
    remembering to paste it, which is why this is a hook (docs/role-map.md).
 
-No permissionDecision is written: the hook changes the input, not whether the call is allowed.
-Any exception means "print nothing, exit 0".
+3. Pane route (off unless pane.route.types and pane.session.env are set). All of these hold:
+   - tool_input.subagent_type is a string listed in pane.route.types (read like worker.rules.types)
+   - tool_input.prompt is a string
+   - pane.driver and role.implementer are both non-empty
+   - pane.session.env names an environment variable, and it is non-empty in this hook's environment
+   - the environment variable PLUMB_LANE is unset or empty (a lane's own subagents stay as they are)
+   - no line of the prompt starts (leading space allowed) with `pane: skip: ` and a reason
+   Then the call is refused: `permissionDecision` is "deny", and the reason says how to start the
+   work as a lane (pane.launch and pane.wait are quoted verbatim) and how to skip visibly.
+
+Only 3 writes a permissionDecision, and only "deny": 1 and 2 change the input, not whether the
+call is allowed. Any exception means "print nothing, exit 0".
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -41,6 +53,7 @@ ALIASES = ("sonnet", "opus", "haiku", "fable")
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.join(os.path.dirname(HERE), "docs", "worker-rules.md")
 MARKER = f"Read {RULES} first; it binds this task."
+PANE_SKIP = re.compile(r"^\s*pane: skip: \S", re.MULTILINE)
 
 
 def config(key: str) -> str:
@@ -56,8 +69,44 @@ def explorer_model() -> str:
     return config("role.explorer.model")
 
 
+def type_names(key: str) -> set[str]:
+    return {name.strip() for name in config(key).split(",") if name.strip()}
+
+
 def rules_types() -> set[str]:
-    return {name.strip() for name in config("worker.rules.types").split(",") if name.strip()}
+    return type_names("worker.rules.types")
+
+
+def pane_refusal(kind, prompt) -> str:
+    """Why this call is refused in favour of a pane lane (behaviour 3), or "" when it is not."""
+    # What needs no config read comes first.
+    if not (isinstance(kind, str) and isinstance(prompt, str)):
+        return ""
+    if os.environ.get("PLUMB_LANE") or PANE_SKIP.search(prompt):
+        return ""
+    if kind not in type_names("pane.route.types"):
+        return ""
+    session_env = config("pane.session.env")
+    if not session_env or not os.environ.get(session_env):
+        return ""
+    driver = config("pane.driver")
+    implementer = config("role.implementer")
+    if not (driver and implementer):
+        return ""
+    launch = config("pane.launch")
+    wait = config("pane.wait")
+    sentences = [
+        f"plumb: this session can drive panes (pane.driver = {driver}, ${session_env} is set), "
+        f"so {kind} work starts as a visible lane, not a subagent.",
+        f"Write the brief to a file and start role.implementer in the task's worktree: {launch}" if launch
+        else f"Write the brief to a file and start role.implementer ({implementer}) in the task's worktree "
+             "through the pane driver, following its installed instructions.",
+        f"Wait: {wait}" if wait else "",
+        "Independent pieces get one lane each, in separate worktrees, started in the same reply.",
+        "If a subagent is right here (the owner asked for one, or the work is short and read-only), send the "
+        "call again with a line `pane: skip: <reason>` in the prompt and say the skip in your reply.",
+    ]
+    return " ".join(sentence for sentence in sentences if sentence)
 
 
 def main() -> int:
@@ -68,11 +117,19 @@ def main() -> int:
             return 0
         updated = dict(tool_input)
         kind = tool_input.get("subagent_type")
+        prompt = tool_input.get("prompt")
+        refusal = pane_refusal(kind, prompt)
+        if refusal:
+            print(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": refusal,
+            }}))
+            return 0
         if kind == "Explore" and "model" not in tool_input:
             model = explorer_model()
             if model in ALIASES:
                 updated["model"] = model
-        prompt = tool_input.get("prompt")
         if (isinstance(kind, str) and isinstance(prompt, str) and not (prompt == MARKER or prompt.startswith(MARKER + "\n"))
                 and os.path.isfile(RULES) and kind in rules_types()):
             updated["prompt"] = f"{MARKER}\n\n{prompt}"
