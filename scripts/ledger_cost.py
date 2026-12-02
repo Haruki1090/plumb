@@ -56,6 +56,7 @@ TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_
 # `transcript` and `worktree_at_capture` are no longer written but old records in stores hold them.
 SOURCES = ("reflog", "transcript", "worktree_at_capture", "unknown")
 RUNTIMES = ("claude", "codex", "opencode")
+ROLES = ("main", "subagent", "advisor")   # `advisor`: a call to the second model of Claude Code's advisor tool
 SWEPT = ("codex", "opencode")   # the runtimes `capture --sweep` reads; Claude is captured by its own Stop hook
 FRONTIER = ("fable", "mythos", "opus")
 SAFE = re.compile(r"[\w./@+:#=,%~\-\[\]]{1,200}")
@@ -225,7 +226,7 @@ def project(raw: Any) -> dict[str, Any] | None:
     source = raw.get("attribution_source")
     record["attribution_source"] = source if source in SOURCES else "unknown"
     role = raw.get("role")
-    record["role"] = role if role in ("main", "subagent") else "main"
+    record["role"] = role if role in ROLES else "main"
     record["agent_type"] = clean(raw.get("agent_type"), 100)
     record["agent_id"] = clean(raw.get("agent_id"), 100)
     session = clean(raw.get("session"), 130)
@@ -560,16 +561,9 @@ def head_hash(path: Path, length: int) -> str:
         return hashlib.sha1(handle.read(length)).hexdigest()
 
 
-def claude_request(rec: dict[str, Any]) -> dict[str, Any] | None:
-    """The token facts of one assistant record, or None. Nothing but numbers, ids and the model."""
-    if rec.get("type") != "assistant":
-        return None
-    message = rec.get("message")
-    usage = message.get("usage") if isinstance(message, dict) else None
-    if not isinstance(usage, dict):
-        return None
-    if message.get("model") == "<synthetic>":
-        return None
+def claude_tokens(usage: dict[str, Any]) -> dict[str, int | None] | None:
+    """The token fields of one usage object of a Claude transcript (a message's, or one of its
+    advisor iterations'), or None when it holds no number at all."""
     numbers = {key: integer(usage.get(key)) for key in (
         "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
     if all(value is None for value in numbers.values()):
@@ -584,17 +578,61 @@ def claude_request(rec: dict[str, Any]) -> dict[str, Any] | None:
         write_5m, write_1h = total, (0 if total is not None else None)
     elif write_5m is None or write_1h is None or (total is not None and write_5m + write_1h != total):
         write_5m = write_1h = None  # a breakdown that does not add up is unknown, not a guess
+    return {"input": numbers["input_tokens"], "output": numbers["output_tokens"],
+            "cache_read": numbers["cache_read_input_tokens"],
+            "cache_write_5m": write_5m, "cache_write_1h": write_1h}
+
+
+def claude_facts(rec: dict[str, Any], message: dict[str, Any], model: Any,
+                 tokens: dict[str, int | None]) -> dict[str, Any]:
+    """One request of an assistant record: its tokens and model, and what the record says about
+    the message they came with."""
     message_id = message.get("id")
     return {
         "message_id": message_id if isinstance(message_id, str) and message_id else None,
         "time": rec.get("timestamp"),
-        "model": message.get("model"),
-        "input": numbers["input_tokens"], "output": numbers["output_tokens"],
-        "cache_read": numbers["cache_read_input_tokens"],
-        "cache_write_5m": write_5m, "cache_write_1h": write_1h,
+        "model": model,
+        **tokens,
         "sidechain": rec.get("isSidechain") is True,
         "agent_id": rec.get("agentId"),
     }
+
+
+def claude_request(rec: dict[str, Any]) -> dict[str, Any] | None:
+    """The token facts of one assistant record, or None. Nothing but numbers, ids and the model."""
+    if rec.get("type") != "assistant":
+        return None
+    message = rec.get("message")
+    usage = message.get("usage") if isinstance(message, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    if message.get("model") == "<synthetic>":
+        return None
+    tokens = claude_tokens(usage)
+    return None if tokens is None else claude_facts(rec, message, message.get("model"), tokens)
+
+
+def claude_advisor_requests(rec: dict[str, Any]) -> list[dict[str, Any]]:
+    """The advisor requests of one assistant record. The advisor tool sends the conversation to a
+    second model, and that call's tokens are only in `message.usage.iterations`, as an entry of type
+    `advisor_message` that names its model; the message's top-level numbers are the sum of the
+    `message` entries. One request per entry that holds a number. `position` counts every
+    `advisor_message` entry of the message, so it does not move when one holds none. Anything of
+    another shape is no advisor request."""
+    if rec.get("type") != "assistant":
+        return []
+    message = rec.get("message")
+    usage = message.get("usage") if isinstance(message, dict) else None
+    iterations = usage.get("iterations") if isinstance(usage, dict) else None
+    if not isinstance(iterations, list):
+        return []
+    entries = [item for item in iterations if isinstance(item, dict) and item.get("type") == "advisor_message"]
+    found = []
+    for position, entry in enumerate(entries):
+        tokens = claude_tokens(entry)
+        if tokens is not None:
+            found.append({**claude_facts(rec, message, entry.get("model"), tokens), "position": position})
+    return found
 
 
 def request_tokens(request: dict[str, Any]) -> tuple[Any, ...]:
@@ -653,6 +691,12 @@ def claude_identity(request: dict[str, Any]) -> str | None:
     return clean("claude:" + message_id, 210) if message_id else None
 
 
+def claude_advisor_identity(request: dict[str, Any]) -> str | None:
+    """`claude:<message.id>:advisor:<position>`; None, as for the message, when it has no id."""
+    identity = claude_identity(request)
+    return clean(f"{identity}:advisor:{request['position']}") if identity else None
+
+
 def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture,
                         checkouts: Checkouts) -> tuple[int, int]:
     """Read new lines of one transcript. Returns (new offset, bytes read)."""
@@ -670,20 +714,22 @@ def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture
             continue
         if not isinstance(rec, dict):
             continue
-        request = claude_request(rec)
-        if request is None:
-            continue
-        identity = claude_identity(request)
-        if identity is not None and identity in capture.known:
-            capture.counts["duplicates"] += 1
-            if request_tokens(request) != capture.known[identity] and identity not in capture.conflicts:
-                capture.conflicts.append(identity)
-            continue
-        sidechain = request["sidechain"] or not is_main
-        attribution = checkouts.attribute(rec, meta)
-        agent_id = (clean(request["agent_id"], 100) or file_agent) if sidechain else None
-        capture.add(request, "subagent" if sidechain else "main", agent_type if sidechain else None,
-                    agent_id, attribution, identity)
+        message_request = claude_request(rec)
+        requests = [] if message_request is None else [(message_request, claude_identity(message_request), False)]
+        requests += [(call, claude_advisor_identity(call), True) for call in claude_advisor_requests(rec)]
+        # Each request is held by its own id: an advisor request that is new is kept even when the
+        # message it came with is already held (a transcript read again after an older capture).
+        for request, identity, advisor in requests:
+            if identity is not None and identity in capture.known:
+                capture.counts["duplicates"] += 1
+                if request_tokens(request) != capture.known[identity] and identity not in capture.conflicts:
+                    capture.conflicts.append(identity)
+                continue
+            sidechain = request["sidechain"] or not is_main
+            attribution = checkouts.attribute(rec, meta)
+            agent_id = (clean(request["agent_id"], 100) or file_agent) if sidechain else None
+            role = "advisor" if advisor else "subagent" if sidechain else "main"
+            capture.add(request, role, agent_type if sidechain else None, agent_id, attribution, identity)
     return end, end - offset
 
 
@@ -1888,6 +1934,24 @@ def place_request(record: dict[str, Any], moment: datetime | None,
 
 # ---------------------------------------------------------------- report
 
+def calling_thread(record: dict[str, Any]) -> str:
+    """`main` or `subagent`: the thread that made a request. An advisor request carries the agent
+    type and id of the message that called it, and the main session's messages have neither."""
+    if record["role"] != "advisor":
+        return record["role"]
+    return "main" if record["agent_type"] is None and record["agent_id"] is None else "subagent"
+
+
+def role_label(record: dict[str, Any]) -> str:
+    """The row of "by role and agent type": `main`, `subagent:<type>`, `advisor` (called by the main
+    session) or `advisor:subagent:<type>`."""
+    thread = calling_thread(record)
+    label = "main" if thread == "main" else f"subagent:{record['agent_type'] or 'unknown'}"
+    if record["role"] != "advisor":
+        return label
+    return "advisor" if thread == "main" else f"advisor:{label}"
+
+
 def zone_for(tz_name: str | None) -> tuple[Any, str]:
     """(tzinfo, label) of a time zone name; UTC for none."""
     if not tz_name:
@@ -2139,8 +2203,7 @@ def build_report(records: list[dict[str, Any]], pulls: dict[tuple[str, str], lis
             task = "no pull request"
         bump(by_task, task, cost)
         bump(by_model, record["model"] or "unknown model", cost)
-        role = "main" if record["role"] == "main" else f"subagent:{record['agent_type'] or 'unknown'}"
-        bump(by_role, role, cost)
+        bump(by_role, role_label(record), cost)
     result = {
         "requests": len(records), "priced": priced, "total_cost": total, "frontier_cost": frontier,
         "by_task": by_task, "by_model": by_model, "by_role": by_role, "by_token_kind": by_kind,

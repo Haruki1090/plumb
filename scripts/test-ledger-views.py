@@ -762,6 +762,43 @@ def _():
     assert "[agents.md](agents.md), [agents.csv](agents.csv)" in files["README.md"]
 
 
+@case("agents: advisor requests have their own rows by caller, with no thread and no median; the thread rows and the main / subagent costs stay whole")
+def _():
+    def advisor(n, minutes, *, caller_type=None, agent_id=None) -> dict:
+        row = agent_record(n, minutes, role="advisor", agent_id=agent_id, model="claude-fable-5-2", inp=50_000)
+        row["agent_type"] = caller_type
+        return row
+
+    threads = [agent_record(1, 0, role="main", inp=1000), agent_record(2, 2, role="main", inp=3000),
+               agent_record(3, 3, agent_id="a1", inp=200), agent_record(4, 4, agent_id="a3", agent_type=None, inp=300)]
+    calls = [advisor(5, 1), advisor(6, 3, caller_type="implementer", agent_id="a1"), advisor(7, 4, agent_id="a3")]
+    without = Sandbox("advisor-without")
+    put_all(without, threads)
+    before = {(r["role"], r["agent_type"]): r for r in table(without.views()["agents.csv"])}
+    sb = Sandbox("advisor-views")
+    put_all(sb, threads + calls)
+    files = sb.views()
+    got = {(r["role"], r["agent_type"]): r for r in table(files["agents.csv"])}
+    assert set(got) == {*before, ("advisor", "-"), ("advisor", "implementer"), ("advisor", "unknown")}, list(got)
+    for key, row in before.items():
+        for column in ("threads", "requests", "cost_usd", "median_first_context", "median_peak_context"):
+            assert got[key][column] == row[column], (key, column, got[key], row)
+    for key in (("advisor", "-"), ("advisor", "implementer"), ("advisor", "unknown")):
+        row = got[key]
+        assert (row["threads"], row["requests"], row["cost_usd"], row["median_first_context"], row["median_peak_context"]) == \
+            ("0", "1", "0.400000", "", ""), row
+    assert abs(sum(Decimal(r["share"]) for r in got.values()) - 1) < Decimal("0.0003"), got
+    assert "| advisor | - | claude-fable-5-2 | 0 | 1 |" in files["agents.md"], files["agents.md"]
+    assert "the row has 0 threads and no median" in files["agents.md"], files["agents.md"]
+    # tasks: a request of the main session's advisor is on the main side, a subagent's on the subagent side
+    task = table(files["tasks.csv"])[0]
+    own = {key: Decimal(r["cost_usd"]) for key, r in before.items()}
+    assert Decimal(task["cost_main"]) == own[("main", "-")] + Decimal("0.4"), task
+    assert Decimal(task["cost_subagent"]) == own[("subagent", "implementer")] + own[("subagent", "-")] + Decimal("0.8"), task
+    assert Decimal(task["cost_main"]) + Decimal(task["cost_subagent"]) == Decimal(task["cost_usd"]), task
+    assert task["requests"] == "7", task
+
+
 @case("agents: the median of an even number of threads rounds a half up, and a row with no thread has no median")
 def _():
     acc = ledger_views.AgentAcc()
