@@ -30,8 +30,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
-from ledger_cost import (LedgerError, TOKEN_FIELDS, add_source_arguments, calling_thread, canonical_repositories,
-                         contract_timezone, day_range, format_time,
+from ledger_cost import (ADVISOR_ROLES, LedgerError, TOKEN_FIELDS, add_source_arguments, calling_thread,
+                         canonical_repositories, contract_timezone, day_range, format_time,
                          gather, load_prices, load_prs, money, parse_day, parse_time, place_request, price_request,
                          repo_key,
                          scope_period, session_map, zone_for)
@@ -238,14 +238,17 @@ class AgentAcc(Acc):
 
 def agent_key(record: dict[str, Any]) -> tuple[str, str, str]:
     """(role, agent type, model) of a request. A main request has no agent type; neither has a
-    subagent request whose transcript did not say. An advisor request's type is its caller's: `-`
-    for the main session, `unknown` for a subagent whose transcript did not say."""
+    subagent request whose transcript did not say. The advisor requests of both callers are the role
+    `advisor`, with the caller's type: `-` for the main session, `unknown` for a subagent whose
+    transcript did not say."""
     model = record["model"] or "unknown model"
     if record["role"] == "main":
         return "main", "-", model
-    if record["role"] == "advisor" and calling_thread(record) == "subagent":
+    if record["role"] == "advisor":
+        return "advisor", "-", model
+    if record["role"] == "advisor_subagent":
         return "advisor", record["agent_type"] or "unknown", model
-    return record["role"], record["agent_type"] or "-", model
+    return "subagent", record["agent_type"] or "-", model
 
 
 def thread_key(record: dict[str, Any]) -> tuple:
@@ -359,7 +362,7 @@ def build(found: dict[str, Any], pulls: dict | None, sessions: Any, versions: li
             acc.add(record, moment, amount, credits[index])
         agent = agents.setdefault(agent_key(record), AgentAcc())
         agent.add(record, moment, amount, credits[index])
-        if record["role"] != "advisor":   # a call to a second model, not a request of a thread
+        if record["role"] not in ADVISOR_ROLES:   # a call to a second model, not a request of a thread
             agent.add_thread(thread_key(record), record, moment, index)
         task = tasks[key]
         task.attribution[label] += 1

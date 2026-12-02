@@ -764,14 +764,15 @@ def _():
 
 @case("agents: advisor requests have their own rows by caller, with no thread and no median; the thread rows and the main / subagent costs stay whole")
 def _():
-    def advisor(n, minutes, *, caller_type=None, agent_id=None) -> dict:
-        row = agent_record(n, minutes, role="advisor", agent_id=agent_id, model="claude-fable-5-2", inp=50_000)
+    def advisor(n, minutes, *, role="advisor_subagent", caller_type=None, agent_id=None) -> dict:
+        row = agent_record(n, minutes, role=role, agent_id=agent_id, model="claude-fable-5-2", inp=50_000)
         row["agent_type"] = caller_type
         return row
 
     threads = [agent_record(1, 0, role="main", inp=1000), agent_record(2, 2, role="main", inp=3000),
                agent_record(3, 3, agent_id="a1", inp=200), agent_record(4, 4, agent_id="a3", agent_type=None, inp=300)]
-    calls = [advisor(5, 1), advisor(6, 3, caller_type="implementer", agent_id="a1"), advisor(7, 4, agent_id="a3")]
+    calls = [advisor(5, 1, role="advisor"), advisor(6, 3, caller_type="implementer", agent_id="a1"),
+             advisor(7, 4, agent_id="a3")]
     without = Sandbox("advisor-without")
     put_all(without, threads)
     before = {(r["role"], r["agent_type"]): r for r in table(without.views()["agents.csv"])}
