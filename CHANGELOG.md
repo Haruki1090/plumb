@@ -19,6 +19,13 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   the hook refuses an Agent call"; one new `hook` row in `docs/enforcement.tsv`; `plumb-doctor` reports
   whether the route is on.
 
+### Changed
+
+- `playbooks/running-a-plan.md`, step 0, no longer says the independence test of `playbooks/fan-out.md`
+  fails on its own for a plan's tasks. It still forbids handing out at the same time tasks that share
+  files or surfaces or feed each other, and now tells the reader to run the test on the pairs and not to
+  assume its answer. Tasks that pass it leave plan execution for a fan-out, as before.
+
 ### Fixed
 
 - The ledger records the advisor tool's requests. Claude Code's advisor tool sends the conversation to a

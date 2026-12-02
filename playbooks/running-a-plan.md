@@ -17,9 +17,9 @@ copied here (**principle-encode-lessons-in-structure**).
 not copied here. If the choice has not been made, read it there, decide, and come back. The
 choice depends on task independence, handoff cost, and authorization. Execute locally when that is simpler or the tasks are tightly entangled. Hand out bounded tasks only when delegation is authorized and adds useful separation.
 
-**Do not hand tasks out at the same time.** Tasks in a plan write to the same surfaces of the
-same tree, so the test in step 1 of `playbooks/fan-out.md` says no on its own
-(**principle-separate-before-serializing-shared-state**).
+**Do not hand out at the same time tasks that write to the same files or surfaces, or where
+one consumes what another produces** (**principle-separate-before-serializing-shared-state**).
+**Run the test in step 1 of `playbooks/fan-out.md` on the pairs, and do not assume its answer.**
 If it says yes, they are independent enough that this is not plan execution but a fan-out. Go
 there. What follows is the handing-out path, but **the main session slicing it still walks the
 gates in 2 through 6** — not handing out is no reason to skip a gate.
