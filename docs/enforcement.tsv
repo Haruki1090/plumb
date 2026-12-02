@@ -22,6 +22,7 @@ Doctor fails when specs/ or plans/ is ignored, so the source of truth survives t
 A finished session's cost and changes reach the ledger when capture is on.	docs/ledger.md#Capture	hook	hook Stop
 A delegate named in worker.rules.types is told to read the worker rules first.	docs/role-map.md#How a subagent's model is decided	hook	hook PreToolUse:Agent
 The explorer subagent runs on the configured role.explorer.model unless the caller chose one.	docs/role-map.md#How a subagent's model is decided	hook	hook PreToolUse:Agent
+An agent type named in pane.route.types starts as a pane lane, not a subagent, while the session can drive panes, unless the call carries a visible skip.	docs/role-map.md#When the hook refuses an Agent call	hook	hook PreToolUse:Agent
 A pull request body carries the required sections in order, within the length limits.	playbooks/opening-a-pr.md#The body	command	plumb-check-pr-body
 A pull request body from a required author carries exactly one valid Fixes-PR line.	docs/project-contract.md#Fixes-PR	command	plumb-check-fixes
 A change's newly added lines are reported against the repository's code policy.	docs/project-contract.md#Code policy	command	plumb-code-policy
