@@ -1497,6 +1497,7 @@ elif command -v python3 >/dev/null 2>&1; then
   suite "cloud bootstrap: managed config block (create, replace, idempotent, block wins), install/judge/store checks, exit codes" "cloud bootstrap (run scripts/test-bootstrap.py)" python3 -B "$root/scripts/test-bootstrap.py"
   suite "agent routing hook: Explore without a model gets role.explorer.model, a listed worker type gets the rules line; only the pane route refuses a call, for a listed type" "agent routing hook (run scripts/test-agent-route.py)" python3 -B "$root/scripts/test-agent-route.py"
   suite "session card: empty and full config, both off switches, marker equal to the hook's, missing config file, hook JSON" "session card (run scripts/test-session-card.py)" python3 -B "$root/scripts/test-session-card.py"
+  suite "config parser: an unquoted value comes out byte for byte as the two-substitution program printed it (C and a UTF-8 locale)" "config parser (run scripts/test-plumb-config.py)" python3 -B "$root/scripts/test-plumb-config.py"
   if [ -f "$root/scripts/test-verify.py" ]; then
     suite "verification: comparator outcomes and incomplete causes, every rule, legacy rows, malformed input, plan outcomes" "verification comparator and plan (run scripts/test-verify.py)" python3 -B "$root/scripts/test-verify.py"
   else

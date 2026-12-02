@@ -87,9 +87,27 @@ if [ -f "$file" ]; then
         if (e > 0) {
           rest = substr(rest, 2, e - 1)       # quoted: keep the inside verbatim
         } else {
-          if (substr(rest, 1, 1) == "#") rest = ""
-          sub(/[[:space:]]+#.*$/, "", rest)   # trailing comment
-          sub(/[[:space:]]+$/, "", rest)
+          # Find where the value ends in one pass, then cut once: before the first # that starts it
+          # or follows white space, and before any trailing white space. A regular expression
+          # searching the rest for that is retried from every position: quadratic on a long run.
+          n = split(rest, chr, "")            # bytes; characters in an awk that reads UTF-8 whole
+          nbsp = "\302\240"                   # U+00A0
+          last = 0                            # the last element the value keeps
+          gap = 1                             # a # here starts a comment
+          for (i = 1; i <= n; i++) {
+            c = chr[i]
+            if (length(nbsp) == 1) blank = (c ~ /[[:space:]]/)
+            # Split into bytes: the system awk on macOS stops with an error when it matches one
+            # byte of a longer character, so no byte is matched against a regular expression.
+            # U+00A0 is the one space beyond ASCII, where the locale counts it.
+            else if (c == "\302" && chr[i + 1] == "\240" && nbsp ~ /^[[:space:]]$/) { blank = 1; i++ }
+            else blank = index(" \t\r\n\013\014", c)
+            if (blank) { gap = 1; continue }
+            if (c == "#" && gap) break
+            last = i
+            gap = 0
+          }
+          rest = substr(rest, 1, last)
         }
         print rest
         exit
