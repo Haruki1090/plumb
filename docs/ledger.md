@@ -123,14 +123,25 @@ A record with no `role`, or one that is none of the three, reads as `main`. A pl
 `advisor` reads that value as `main` too, and writes it so when it exports the session, so update
 every machine and job that reads or writes the store.
 
+**Cache writes (Claude).** `cache_write_5m` and `cache_write_1h` are the `cache_creation` breakdown
+of a usage object: with no breakdown all of `cache_creation_input_tokens` is 5-minute, and a
+breakdown that does not add up to it is `null`. A message with several `message.usage.iterations`
+breaks down only the first `message` entry at its top level, so a message whose top-level breakdown is missing or
+does not add up takes the sums of its `message` iterations' breakdowns instead, when there is at
+least one such entry, each has both figures and together they are exactly that total.
+
+Requests captured before this rule keep their unknown cost: stored records are not rewritten. When
+capture reads such a request again (a transcript replaced or its state lost, a fork or resumed
+session, a later line of a message already stored), the copy now has known writes, differs from the
+stored record and is reported as an id conflict.
+
 **Advisor requests (Claude).** Claude Code's advisor tool sends the conversation to a second model.
 The call's tokens are not in the assistant record's top-level `message.usage` numbers, which are the
 sum of the `message` entries of `message.usage.iterations`; they are in the entries of that list
-whose `type` is `advisor_message`. Each such entry becomes one more record beside the message's own,
-which is what it would be without the list. `model` and the token fields come from the entry, with
-the same cache-write rule as for the message (no 5-minute / 1-hour breakdown means all 5-minute; a
-breakdown that does not add up is `null`). `time`, `session`, `runtime`, `remote_session`,
-`repository`, `branch` and `attribution_source` are the message's. The id is
+whose `type` is `advisor_message`. Each such entry becomes one more record beside the message's own.
+`model` and the token fields come from the entry, with the cache-write rule of one usage object
+(above; no iterations stand in for an entry's breakdown). `time`, `session`, `runtime`,
+`remote_session`, `repository`, `branch` and `attribution_source` are the message's. The id is
 `claude:<message.id>:advisor:<n>`, where `n` counts the message's `advisor_message` entries from 0,
 so the repeats of a message count once; a message with no id gives an advisor record with no id.
 An entry with no token number gives no record, and a list that is missing, empty or of another shape
@@ -141,7 +152,7 @@ the saved offset, so the advisor requests in the lines already read stay uncount
 option reads a session from its start, and nothing is backfilled. A transcript that capture does read
 from the start (one that became shorter or was replaced, or a forked transcript, which is a new file
 holding a copy of the history) gives the advisor requests in it; the ids already held absorb the
-rest.
+rest, but for the conflicts of the cache-write rule above.
 
 `remote_session` (0.20.0) is the cloud session id the runtime exposes in
 `CLAUDE_CODE_REMOTE_SESSION_ID` (`<prefix>_<id>`), reduced to `<id>`, the part after the first

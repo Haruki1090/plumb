@@ -634,7 +634,80 @@ def numbers(row: dict) -> tuple:
     return tuple(row[key] for key in ("model", *ledger_cost.TOKEN_FIELDS))
 
 
-@case("advisor: a message that called it, on three lines, is one message record (unchanged) and one advisor record; a second capture adds nothing")
+@case("cache writes: a message whose top level breaks down its first iteration only takes the sum of its `message` iterations and is priced; the advisor record is as before")
+def _():
+    sb = Sandbox("writes-iterations")
+    repo = make_repo(sb.root / "repo")
+    capture(sb, write_transcript(sb.root / "proj", "sess-w", [
+        assistant("msg_w", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=three_iterations())]))
+    got = {r["id"]: numbers(r) for r in sb.pending()}
+    assert got == {"claude:msg_w": (OPUS, 4, 1206, 372441, 0, 4983),
+                   "claude:msg_w:advisor:0": (FABLE, 37501, 3908, 0, 0, 0)}, got
+    report = sb.report()
+    assert (report["requests"], report["priced"], report["unknown"]["cost"]) == (2, 2, 0), report
+    # Opus 5.5 at 4 in, 20 out, 0.20 read, 2 x 4 for a 1-hour write; Fable 5.2 at 8 in, 40 out.
+    message = Decimal("0.000016") + Decimal("0.02412") + Decimal("0.0744882") + Decimal("0.039864")
+    advisor = Decimal("0.300008") + Decimal("0.15632")
+    assert Decimal(report["total_cost"]) == message + advisor, report["total_cost"]
+
+
+@case("cache writes: the `message` iterations are used only when the top level cannot say and they account for its total exactly")
+def _():
+    def writes(use: dict) -> tuple:
+        request = ledger_cost.claude_request(json.loads(assistant("msg_r", "2026-10-10T00:00:00Z", "/x", "main", use=use)))
+        return request["cache_write_5m"], request["cache_write_1h"]
+
+    def top(total=4983, breakdown=(0, 1293)) -> dict:
+        row = {"input_tokens": 4, "output_tokens": 1, "cache_read_input_tokens": 0, "cache_creation_input_tokens": total}
+        if breakdown is not None:
+            row["cache_creation"] = {key: value for key, value in zip(
+                ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"), breakdown) if value is not None}
+        return row
+
+    good = [iteration(w1=1293), iteration(w5=90, w1=3600)]
+    bare = {"type": "message", "cache_creation_input_tokens": 3690}
+    half = {**bare, "cache_creation": {"ephemeral_1h_input_tokens": 3690}}
+    advisor = iteration("advisor_message", FABLE, w1=3690)
+    for label, use, expected in (
+            ("summed over a mismatch", with_iterations(good, top()), (90, 4893)),
+            ("summed over a missing breakdown", with_iterations(good, top(breakdown=None)), (90, 4893)),
+            ("summed over a one-sided breakdown", with_iterations(good, top(breakdown=(None, 4983))), (90, 4893)),
+            ("other entries are skipped", with_iterations([None, "x", advisor, *good], top()), (90, 4893)),
+            ("iterations short of the total", with_iterations([iteration(w1=1293), iteration(w1=3000)], top()), (None, None)),
+            ("iterations over the total", with_iterations([iteration(w1=1293), iteration(w1=3691)], top()), (None, None)),
+            ("an iteration without a breakdown", with_iterations([iteration(w1=4983), bare], top()), (None, None)),
+            ("an iteration with one figure", with_iterations([iteration(w1=1293), half], top()), (None, None)),
+            ("an advisor entry never enters", with_iterations([iteration(w1=1293), advisor], top()), (None, None)),
+            ("no message entry, a total of 0", with_iterations([advisor], top(total=0, breakdown=(3, 0))), (None, None)),
+            ("a top level that adds up wins", with_iterations(good, top(breakdown=(4983, 0))), (4983, 0)),
+            ("no iterations, no breakdown", top(breakdown=None), (4983, 0)),
+            ("unusable iterations, no breakdown", with_iterations([bare], top(breakdown=None)), (4983, 0)),
+            ("no iterations, a mismatch", top(), (None, None))):
+        assert writes(use) == expected, (label, writes(use), expected)
+
+
+@case("cache writes: a stored message with unknown writes keeps them; the lines read from the saved offset take the rule, with no conflict")
+def _():
+    sb = Sandbox("writes-forward")
+    repo = make_repo(sb.root / "repo")
+    path = write_transcript(sb.root / "proj", "sess-f", [
+        assistant("msg_before", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=three_iterations())])
+    capture(sb, path)
+    held = sb.ledger / "pending" / "claude" / "sess-f.jsonl"
+    rows = [json.loads(row) for row in held.read_text().splitlines()]
+    rows[0].update({"cache_write_5m": None, "cache_write_1h": None})   # as stored before the rule
+    held.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+    with open(path, "a") as handle:
+        handle.write(assistant("msg_after", "2026-10-10T00:00:01Z", repo, "feat/a", model=OPUS, use=three_iterations()) + "\n")
+    summary = capture(sb, path)
+    assert (summary["new"], summary["duplicates"], summary["conflicts"]) == (2, 0, 0), summary
+    got = {r["id"]: (r["cache_write_5m"], r["cache_write_1h"]) for r in sb.pending() if r["role"] == "main"}
+    assert got == {"claude:msg_before": (None, None), "claude:msg_after": (0, 4983)}, got
+    report = sb.report()
+    assert (report["unknown"]["cost"], report["unknown"]["id_conflicts"]) == (1, 0), report["unknown"]
+
+
+@case("advisor: a message that called it, on three lines, is one message record (its own) and one advisor record; a second capture adds nothing")
 def _():
     sb = Sandbox("advisor-lines")
     repo = make_repo(sb.root / "repo")
@@ -646,19 +719,19 @@ def _():
     got = {r["id"]: r for r in sb.pending()}
     assert len(sb.pending()) == 2 and set(got) == {"claude:msg_adv", "claude:msg_adv:advisor:0"}, sorted(got)
     message, advisor = got["claude:msg_adv"], got["claude:msg_adv:advisor:0"]
-    assert (message["model"], message["input"], message["output"], message["cache_read"], message["role"]) == \
-        (OPUS, 4, 1206, 372441, "main"), message
+    assert (*numbers(message), message["role"]) == (OPUS, 4, 1206, 372441, 0, 4983, "main"), message
     assert numbers(advisor) == (FABLE, 37501, 3908, 0, 0, 0), advisor
     assert (advisor["role"], advisor["agent_type"], advisor["agent_id"]) == ("advisor", None, None), advisor
     for key in ("time", "session", "runtime", "repository", "branch", "attribution_source", "remote_session"):
         assert advisor[key] == message[key], (key, advisor, message)
     assert list(advisor) == list(ledger_cost.FIELDS), list(advisor)
-    # The message's record is the one the same line gives without `iterations`.
+    # But for the cache writes its `message` iterations give, the message's record is the one the same
+    # line gives without `iterations` (whose top-level breakdown then does not add up).
     plain = Sandbox("advisor-lines-plain")
     del use["iterations"]
     capture(plain, write_transcript(plain.root / "proj", "sess-adv", [
         assistant("msg_adv", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=use)]))
-    assert plain.pending() == [message], (plain.pending(), message)
+    assert plain.pending() == [{**message, "cache_write_5m": None, "cache_write_1h": None}], (plain.pending(), message)
     second = capture(sb, path)
     assert second["new"] == 0 and second["conflicts"] == 0 and len(sb.pending()) == 2, second
 
@@ -671,7 +744,7 @@ def _():
     path = write_transcript(sb.root / "proj", "sess-re", [line])
     capture(sb, path)
     held = sb.ledger / "pending" / "claude" / "sess-re.jsonl"
-    held.write_text("".join(row + "\n" for row in held.read_text().splitlines() if ":advisor:" not in row))   # as an older plumb left it
+    held.write_text("".join(row + "\n" for row in held.read_text().splitlines() if ":advisor:" not in row))   # the advisor record is missing
     assert capture(sb, path)["new"] == 0, "the saved offset: nothing is read again"
     shutil.rmtree(sb.ledger / "state")
     again = capture(sb, path)

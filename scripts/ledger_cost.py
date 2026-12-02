@@ -561,6 +561,33 @@ def head_hash(path: Path, length: int) -> str:
         return hashlib.sha1(handle.read(length)).hexdigest()
 
 
+def cache_breakdown(usage: dict[str, Any]) -> tuple[int | None, int | None]:
+    """(5-minute, 1-hour) cache writes as one usage object breaks them down; None for a figure it
+    does not give."""
+    detail = usage.get("cache_creation")
+    detail = detail if isinstance(detail, dict) else {}
+    return integer(detail.get("ephemeral_5m_input_tokens")), integer(detail.get("ephemeral_1h_input_tokens"))
+
+
+def iteration_writes(usage: dict[str, Any]) -> tuple[int, int] | None:
+    """(5-minute, 1-hour) cache writes of a message from its `message` iterations, for a message
+    whose top-level breakdown is missing or does not add up to `cache_creation_input_tokens` (with
+    several iterations it holds the first one's split only). None, so that the top level's own rule
+    stands, when the top level adds up, or unless there is at least one `message` entry, each has
+    both figures and together they are exactly that total. `advisor_message` entries are another
+    model's requests and never enter."""
+    total = integer(usage.get("cache_creation_input_tokens"))
+    top = cache_breakdown(usage)
+    iterations = usage.get("iterations")
+    if total is None or (None not in top and sum(top) == total) or not isinstance(iterations, list):
+        return None
+    parts = [cache_breakdown(item) for item in iterations if isinstance(item, dict) and item.get("type") == "message"]
+    if not parts or any(None in part for part in parts):
+        return None
+    write_5m, write_1h = (sum(column) for column in zip(*parts))
+    return (write_5m, write_1h) if write_5m + write_1h == total else None
+
+
 def claude_tokens(usage: dict[str, Any]) -> dict[str, int | None] | None:
     """The token fields of one usage object of a Claude transcript (a message's, or one of its
     advisor iterations'), or None when it holds no number at all."""
@@ -568,10 +595,7 @@ def claude_tokens(usage: dict[str, Any]) -> dict[str, int | None] | None:
         "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
     if all(value is None for value in numbers.values()):
         return None
-    detail = usage.get("cache_creation")
-    detail = detail if isinstance(detail, dict) else {}
-    write_5m = integer(detail.get("ephemeral_5m_input_tokens"))
-    write_1h = integer(detail.get("ephemeral_1h_input_tokens"))
+    write_5m, write_1h = cache_breakdown(usage)
     total = numbers["cache_creation_input_tokens"]
     if write_5m is None and write_1h is None:
         # No breakdown: the older API had one 5-minute cache, so the whole figure is 5-minute.
@@ -609,7 +633,11 @@ def claude_request(rec: dict[str, Any]) -> dict[str, Any] | None:
     if message.get("model") == "<synthetic>":
         return None
     tokens = claude_tokens(usage)
-    return None if tokens is None else claude_facts(rec, message, message.get("model"), tokens)
+    if tokens is None:
+        return None
+    if writes := iteration_writes(usage):
+        tokens["cache_write_5m"], tokens["cache_write_1h"] = writes
+    return claude_facts(rec, message, message.get("model"), tokens)
 
 
 def claude_advisor_requests(rec: dict[str, Any]) -> list[dict[str, Any]]:
