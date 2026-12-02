@@ -56,6 +56,9 @@ TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_
 # `transcript` and `worktree_at_capture` are no longer written but old records in stores hold them.
 SOURCES = ("reflog", "transcript", "worktree_at_capture", "unknown")
 RUNTIMES = ("claude", "codex", "opencode")
+# A call to the second model of Claude Code's advisor tool, by who called it: the main session or a subagent.
+ADVISOR_ROLES = ("advisor", "advisor_subagent")
+ROLES = ("main", "subagent", *ADVISOR_ROLES)
 SWEPT = ("codex", "opencode")   # the runtimes `capture --sweep` reads; Claude is captured by its own Stop hook
 FRONTIER = ("fable", "mythos", "opus")
 SAFE = re.compile(r"[\w./@+:#=,%~\-\[\]]{1,200}")
@@ -225,7 +228,7 @@ def project(raw: Any) -> dict[str, Any] | None:
     source = raw.get("attribution_source")
     record["attribution_source"] = source if source in SOURCES else "unknown"
     role = raw.get("role")
-    record["role"] = role if role in ("main", "subagent") else "main"
+    record["role"] = role if role in ROLES else "main"
     record["agent_type"] = clean(raw.get("agent_type"), 100)
     record["agent_id"] = clean(raw.get("agent_id"), 100)
     session = clean(raw.get("session"), 130)
@@ -265,6 +268,14 @@ def sort_key(record: dict[str, Any]) -> tuple[str, str, str]:
 
 def tokens_of(record: dict[str, Any]) -> tuple[Any, ...]:
     return (record["model"],) + tuple(record[key] for key in TOKEN_FIELDS)
+
+
+def same_request_less_known(one: tuple[Any, ...], other: tuple[Any, ...]) -> bool:
+    """Whether two differing copies of one request id, as tokens_of() gives them, are the same
+    request with one of them less known: the model, input, output and cache read are equal, one copy
+    has both cache writes unknown and the other has both. Such a pair is not an id conflict."""
+    return one[:4] == other[:4] and any(
+        less[4:] == (None, None) and None not in more[4:] for less, more in ((one, other), (other, one)))
 
 
 def unique_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -560,6 +571,67 @@ def head_hash(path: Path, length: int) -> str:
         return hashlib.sha1(handle.read(length)).hexdigest()
 
 
+def cache_breakdown(usage: dict[str, Any]) -> tuple[int | None, int | None]:
+    """(5-minute, 1-hour) cache writes as one usage object breaks them down; None for a figure it
+    does not give."""
+    detail = usage.get("cache_creation")
+    detail = detail if isinstance(detail, dict) else {}
+    return integer(detail.get("ephemeral_5m_input_tokens")), integer(detail.get("ephemeral_1h_input_tokens"))
+
+
+def iteration_writes(usage: dict[str, Any]) -> tuple[int, int] | None:
+    """(5-minute, 1-hour) cache writes of a message from its `message` iterations, for a message
+    whose top-level breakdown is missing or does not add up to `cache_creation_input_tokens` (with
+    several iterations it holds the first one's split only). None, so that the top level's own rule
+    stands, when the top level adds up, or unless there is at least one `message` entry, each has
+    both figures and together they are exactly that total. `advisor_message` entries are another
+    model's requests and never enter."""
+    total = integer(usage.get("cache_creation_input_tokens"))
+    top = cache_breakdown(usage)
+    iterations = usage.get("iterations")
+    if total is None or (None not in top and sum(top) == total) or not isinstance(iterations, list):
+        return None
+    parts = [cache_breakdown(item) for item in iterations if isinstance(item, dict) and item.get("type") == "message"]
+    if not parts or any(None in part for part in parts):
+        return None
+    write_5m, write_1h = (sum(column) for column in zip(*parts))
+    return (write_5m, write_1h) if write_5m + write_1h == total else None
+
+
+def claude_tokens(usage: dict[str, Any]) -> dict[str, int | None] | None:
+    """The token fields of one usage object of a Claude transcript (a message's, or one of its
+    advisor iterations'), or None when it holds no number at all."""
+    numbers = {key: integer(usage.get(key)) for key in (
+        "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+    if all(value is None for value in numbers.values()):
+        return None
+    write_5m, write_1h = cache_breakdown(usage)
+    total = numbers["cache_creation_input_tokens"]
+    if write_5m is None and write_1h is None:
+        # No breakdown: the older API had one 5-minute cache, so the whole figure is 5-minute.
+        write_5m, write_1h = total, (0 if total is not None else None)
+    elif write_5m is None or write_1h is None or (total is not None and write_5m + write_1h != total):
+        write_5m = write_1h = None  # a breakdown that does not add up is unknown, not a guess
+    return {"input": numbers["input_tokens"], "output": numbers["output_tokens"],
+            "cache_read": numbers["cache_read_input_tokens"],
+            "cache_write_5m": write_5m, "cache_write_1h": write_1h}
+
+
+def claude_facts(rec: dict[str, Any], message: dict[str, Any], model: Any,
+                 tokens: dict[str, int | None]) -> dict[str, Any]:
+    """One request of an assistant record: its tokens and model, and what the record says about
+    the message they came with."""
+    message_id = message.get("id")
+    return {
+        "message_id": message_id if isinstance(message_id, str) and message_id else None,
+        "time": rec.get("timestamp"),
+        "model": model,
+        **tokens,
+        "sidechain": rec.get("isSidechain") is True,
+        "agent_id": rec.get("agentId"),
+    }
+
+
 def claude_request(rec: dict[str, Any]) -> dict[str, Any] | None:
     """The token facts of one assistant record, or None. Nothing but numbers, ids and the model."""
     if rec.get("type") != "assistant":
@@ -570,31 +642,35 @@ def claude_request(rec: dict[str, Any]) -> dict[str, Any] | None:
         return None
     if message.get("model") == "<synthetic>":
         return None
-    numbers = {key: integer(usage.get(key)) for key in (
-        "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
-    if all(value is None for value in numbers.values()):
+    tokens = claude_tokens(usage)
+    if tokens is None:
         return None
-    detail = usage.get("cache_creation")
-    detail = detail if isinstance(detail, dict) else {}
-    write_5m = integer(detail.get("ephemeral_5m_input_tokens"))
-    write_1h = integer(detail.get("ephemeral_1h_input_tokens"))
-    total = numbers["cache_creation_input_tokens"]
-    if write_5m is None and write_1h is None:
-        # No breakdown: the older API had one 5-minute cache, so the whole figure is 5-minute.
-        write_5m, write_1h = total, (0 if total is not None else None)
-    elif write_5m is None or write_1h is None or (total is not None and write_5m + write_1h != total):
-        write_5m = write_1h = None  # a breakdown that does not add up is unknown, not a guess
-    message_id = message.get("id")
-    return {
-        "message_id": message_id if isinstance(message_id, str) and message_id else None,
-        "time": rec.get("timestamp"),
-        "model": message.get("model"),
-        "input": numbers["input_tokens"], "output": numbers["output_tokens"],
-        "cache_read": numbers["cache_read_input_tokens"],
-        "cache_write_5m": write_5m, "cache_write_1h": write_1h,
-        "sidechain": rec.get("isSidechain") is True,
-        "agent_id": rec.get("agentId"),
-    }
+    if writes := iteration_writes(usage):
+        tokens["cache_write_5m"], tokens["cache_write_1h"] = writes
+    return claude_facts(rec, message, message.get("model"), tokens)
+
+
+def claude_advisor_requests(rec: dict[str, Any]) -> list[dict[str, Any]]:
+    """The advisor requests of one assistant record. The advisor tool sends the conversation to a
+    second model, and that call's tokens are only in `message.usage.iterations`, as an entry of type
+    `advisor_message` that names its model; the message's top-level numbers are the sum of the
+    `message` entries. One request per entry that holds a number. `position` counts every
+    `advisor_message` entry of the message, so it does not move when one holds none. Anything of
+    another shape is no advisor request."""
+    if rec.get("type") != "assistant":
+        return []
+    message = rec.get("message")
+    usage = message.get("usage") if isinstance(message, dict) else None
+    iterations = usage.get("iterations") if isinstance(usage, dict) else None
+    if not isinstance(iterations, list):
+        return []
+    entries = [item for item in iterations if isinstance(item, dict) and item.get("type") == "advisor_message"]
+    found = []
+    for position, entry in enumerate(entries):
+        tokens = claude_tokens(entry)
+        if tokens is not None:
+            found.append({**claude_facts(rec, message, entry.get("model"), tokens), "position": position})
+    return found
 
 
 def request_tokens(request: dict[str, Any]) -> tuple[Any, ...]:
@@ -653,6 +729,19 @@ def claude_identity(request: dict[str, Any]) -> str | None:
     return clean("claude:" + message_id, 210) if message_id else None
 
 
+def claude_advisor_identity(request: dict[str, Any]) -> str | None:
+    """`claude-advisor:<message.id>:<position>`, a prefix no message's own identity (`claude:...`)
+    starts with. When that does not fit a record id (too long, or a character clean() refuses), the
+    message id gives way to its SHA-256 under a prefix of its own, so the request keeps an id: an
+    advisor request without one would be counted once per line of its message. None for a message
+    with no id."""
+    message_id, position = request["message_id"], request["position"]
+    if not message_id:
+        return None
+    digest = hashlib.sha256(message_id.encode("utf-8", "surrogatepass")).hexdigest()
+    return clean(f"claude-advisor:{message_id}:{position}") or f"claude-advisor-sha256:{digest}:{position}"
+
+
 def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture,
                         checkouts: Checkouts) -> tuple[int, int]:
     """Read new lines of one transcript. Returns (new offset, bytes read)."""
@@ -670,20 +759,32 @@ def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture
             continue
         if not isinstance(rec, dict):
             continue
-        request = claude_request(rec)
-        if request is None:
-            continue
-        identity = claude_identity(request)
-        if identity is not None and identity in capture.known:
-            capture.counts["duplicates"] += 1
-            if request_tokens(request) != capture.known[identity] and identity not in capture.conflicts:
-                capture.conflicts.append(identity)
-            continue
-        sidechain = request["sidechain"] or not is_main
-        attribution = checkouts.attribute(rec, meta)
-        agent_id = (clean(request["agent_id"], 100) or file_agent) if sidechain else None
-        capture.add(request, "subagent" if sidechain else "main", agent_type if sidechain else None,
-                    agent_id, attribution, identity)
+        message_request = claude_request(rec)
+        requests = [] if message_request is None else [(message_request, claude_identity(message_request), False)]
+        requests += [(call, claude_advisor_identity(call), True) for call in claude_advisor_requests(rec)]
+        # Each request is held by its own id: an advisor request that is new is kept even when the
+        # message it came with is already held (a transcript read again after an older capture).
+        for request, identity, advisor in requests:
+            if identity is not None and identity in capture.known:
+                capture.counts["duplicates"] += 1
+                tokens, held = request_tokens(request), capture.known[identity]
+                if tokens != held:
+                    if not same_request_less_known(tokens, held):
+                        if identity not in capture.conflicts:
+                            capture.conflicts.append(identity)
+                    elif held[-2:] == (None, None):
+                        # The held record stays as it is; the rest of this run compares with the
+                        # known split, so a later copy that splits it differently conflicts.
+                        capture.known[identity] = tokens
+                continue
+            sidechain = request["sidechain"] or not is_main
+            attribution = checkouts.attribute(rec, meta)
+            agent_id = (clean(request["agent_id"], 100) or file_agent) if sidechain else None
+            if advisor:
+                role = "advisor_subagent" if sidechain else "advisor"
+            else:
+                role = "subagent" if sidechain else "main"
+            capture.add(request, role, agent_type if sidechain else None, agent_id, attribution, identity)
     return end, end - offset
 
 
@@ -1888,6 +1989,21 @@ def place_request(record: dict[str, Any], moment: datetime | None,
 
 # ---------------------------------------------------------------- report
 
+def calling_thread(record: dict[str, Any]) -> str:
+    """`main` or `subagent`: the thread that made a request, or that called the advisor for it. The
+    role alone says it; a sidechain record need not name its agent."""
+    return "subagent" if record["role"] in ("subagent", "advisor_subagent") else "main"
+
+
+def role_label(record: dict[str, Any]) -> str:
+    """The row of "by role and agent type": `main`, `subagent:<type>`, `advisor` (called by the main
+    session) or `advisor:subagent:<type>`."""
+    if calling_thread(record) == "main":
+        return record["role"]
+    label = f"subagent:{record['agent_type'] or 'unknown'}"
+    return f"advisor:{label}" if record["role"] in ADVISOR_ROLES else label
+
+
 def zone_for(tz_name: str | None) -> tuple[Any, str]:
     """(tzinfo, label) of a time zone name; UTC for none."""
     if not tz_name:
@@ -1993,7 +2109,8 @@ def fetch_store(store: str, cache: Path) -> tuple[list[dict[str, Any]], set[str]
 
 def merge_sources(sources: list[list[dict[str, Any]]], local_conflicts: set[str]) -> tuple[list[dict[str, Any]], set[str], int]:
     """One record per id (first source wins); the same id with different tokens or model is a
-    conflict. Records without an id are never merged with another, except that the same row
+    conflict. Not so a pair where one copy only lacks the cache writes (same_request_less_known):
+    the copy that has them is the one kept, whichever source holds it. Records without an id are never merged with another, except that the same row
     held by two sources (local copy and store copy) is one row."""
     by_id: dict[str, dict[str, Any]] = {}
     conflicts = set(local_conflicts)
@@ -2009,7 +2126,11 @@ def merge_sources(sources: list[list[dict[str, Any]]], local_conflicts: set[str]
             elif record["id"] not in by_id:
                 by_id[record["id"]] = record
             elif tokens_of(record) != tokens_of(by_id[record["id"]]):
-                conflicts.add(record["id"])
+                held = by_id[record["id"]]
+                if not same_request_less_known(tokens_of(record), tokens_of(held)):
+                    conflicts.add(record["id"])
+                elif held["cache_write_5m"] is None:
+                    by_id[record["id"]] = record   # the copy that knows the cache writes, wherever it is
         null_counts.append(counter)
     merged = list(by_id.values())
     unidentified = 0
@@ -2139,8 +2260,7 @@ def build_report(records: list[dict[str, Any]], pulls: dict[tuple[str, str], lis
             task = "no pull request"
         bump(by_task, task, cost)
         bump(by_model, record["model"] or "unknown model", cost)
-        role = "main" if record["role"] == "main" else f"subagent:{record['agent_type'] or 'unknown'}"
-        bump(by_role, role, cost)
+        bump(by_role, role_label(record), cost)
     result = {
         "requests": len(records), "priced": priced, "total_cost": total, "frontier_cost": frontier,
         "by_task": by_task, "by_model": by_model, "by_role": by_role, "by_token_kind": by_kind,
@@ -2598,7 +2718,8 @@ def records_parser() -> argparse.ArgumentParser:
 def warehouse_row(record: dict[str, Any], versions: list[dict[str, Any]], conflicts: set[str]) -> dict[str, Any]:
     """The record's allowlisted fields, then `cost_usd` (an exact decimal string, or null when the cost
     cannot be known: never 0 for unknown), `price_version` (the id of the price version used, or null)
-    and `conflict` (the id has copies with different tokens or model; this row is the first copy)."""
+    and `conflict` (the id has conflicting copies, as merge_sources() decides; this row is the copy
+    it kept)."""
     row = {key: record.get(key) for key in FIELDS}
     parts = price_request(record, versions)
     moment = parse_time(record["time"])

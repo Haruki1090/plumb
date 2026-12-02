@@ -30,8 +30,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
-from ledger_cost import (LedgerError, TOKEN_FIELDS, add_source_arguments, canonical_repositories, contract_timezone,
-                         day_range, format_time,
+from ledger_cost import (ADVISOR_ROLES, LedgerError, TOKEN_FIELDS, add_source_arguments, calling_thread,
+                         canonical_repositories, contract_timezone, day_range, format_time,
                          gather, load_prices, load_prs, money, parse_day, parse_time, place_request, price_request,
                          repo_key,
                          scope_period, session_map, zone_for)
@@ -45,12 +45,16 @@ STATE_ORDER = {"pull_request": 0, "branch": 1, "no_pull_request": 2, "ambiguous"
 STATE_LABEL = {"pull_request": "", "branch": "", "no_pull_request": "none", "ambiguous": "ambiguous",
                "unknown_attribution": "unknown"}
 AGENTS_NOTE = [
-    "Sorted by cost. One row is a role (main or subagent), an agent type and a model; a thread that used two "
+    "Sorted by cost. One row is a role (main, subagent or advisor), an agent type and a model; a thread that used two "
     "models is counted in both rows. A thread is a session (main) or one agent of a session (subagent). "
     "Context is input + cache read + cache writes of one request; the medians are over the row's threads. "
     "A request with a missing part has an unknown context, not 0: it is left out of the medians (a thread "
     "whose first request is unknown has no first, and one with any unknown request has no peak), and a median "
     "with no thread left is `-`.",
+    "",
+    "An advisor row holds the requests the advisor tool sent to a second model. Its agent type is the caller's "
+    "(`-` for the main session, `unknown` for a subagent whose type is not known). An advisor request is not a "
+    "thread and is in no thread's figures, so the row has 0 threads and no median.",
     "",
     "How to read it: an agent type runs on the main thread's model when neither the call, the agent's "
     "definition nor `CLAUDE_CODE_SUBAGENT_MODEL` decides its model. The table cannot "
@@ -179,7 +183,7 @@ class Acc:
             self.cost += amount
             name = family_of(record["model"])
             self.family[name] = self.family.get(name, ZERO) + amount
-            if record["role"] == "main":
+            if calling_thread(record) == "main":
                 self.main += amount
             else:
                 self.sub += amount
@@ -234,10 +238,17 @@ class AgentAcc(Acc):
 
 def agent_key(record: dict[str, Any]) -> tuple[str, str, str]:
     """(role, agent type, model) of a request. A main request has no agent type; neither has a
-    subagent request whose transcript did not say."""
+    subagent request whose transcript did not say. The advisor requests of both callers are the role
+    `advisor`, with the caller's type: `-` for the main session, `unknown` for a subagent whose
+    transcript did not say."""
+    model = record["model"] or "unknown model"
     if record["role"] == "main":
-        return "main", "-", record["model"] or "unknown model"
-    return "subagent", record["agent_type"] or "-", record["model"] or "unknown model"
+        return "main", "-", model
+    if record["role"] == "advisor":
+        return "advisor", "-", model
+    if record["role"] == "advisor_subagent":
+        return "advisor", record["agent_type"] or "unknown", model
+    return "subagent", record["agent_type"] or "-", model
 
 
 def thread_key(record: dict[str, Any]) -> tuple:
@@ -351,7 +362,8 @@ def build(found: dict[str, Any], pulls: dict | None, sessions: Any, versions: li
             acc.add(record, moment, amount, credits[index])
         agent = agents.setdefault(agent_key(record), AgentAcc())
         agent.add(record, moment, amount, credits[index])
-        agent.add_thread(thread_key(record), record, moment, index)
+        if record["role"] not in ADVISOR_ROLES:   # a call to a second model, not a request of a thread
+            agent.add_thread(thread_key(record), record, moment, index)
         task = tasks[key]
         task.attribution[label] += 1
         if head and key[0] == "pull_request":
