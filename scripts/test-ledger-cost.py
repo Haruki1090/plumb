@@ -707,6 +707,156 @@ def _():
     assert (report["unknown"]["cost"], report["unknown"]["id_conflicts"]) == (1, 0), report["unknown"]
 
 
+def forget_writes(ledger_file: Path, **change) -> None:
+    """Rewrite the messages of a ledger file as a plumb from before the iteration rule stored them,
+    their cache writes unknown; `change` then alters fields. Advisor records stay as they are."""
+    rows = [json.loads(line) for line in ledger_file.read_text().splitlines()]
+    for row in rows:
+        if row["role"] != "advisor":
+            row.update({"cache_write_5m": None, "cache_write_1h": None, **change})
+    ledger_file.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+
+
+def adv_line(mid: str, repo: Path, second: int = 0, text: str = "hello", **change) -> str:
+    return assistant(mid, f"2026-10-10T00:00:{second:02d}Z", repo, "feat/a", model=OPUS,
+                     use={**three_iterations(), **change}, text=text)
+
+
+THREE_COST = Decimal("0.1384882") + Decimal("0.456328")   # the three-iteration message and its advisor call
+
+
+@case("cache writes: an older record of this session read again with the split known is no conflict, and stays as stored: a later line, a lost state file, a replaced transcript")
+def _():
+    for name in ("later-line", "state-lost", "replaced"):
+        sb = Sandbox("fill-" + name)
+        repo = make_repo(sb.root / "repo")
+        path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+        capture(sb, path)
+        held = sb.ledger / "pending" / "claude" / "sess-a.jsonl"
+        forget_writes(held)
+        stored = held.read_text().splitlines()
+        if name == "later-line":
+            with open(path, "a") as handle:
+                handle.write(adv_line("msg_x", repo, text="block 1") + "\n")
+        elif name == "state-lost":
+            shutil.rmtree(sb.ledger / "state")
+        else:
+            path.write_text(adv_line("msg_new", repo, 1) + "\n" + adv_line("msg_x", repo) + "\n")
+        summary = capture(sb, path)
+        new = 2 if name == "replaced" else 0
+        assert (summary["new"], summary["duplicates"], summary["conflicts"]) == (new, 2, 0), (name, summary)
+        assert held.read_text().splitlines()[:2] == stored and len(sb.pending()) == 2 + new, (name, sb.pending())
+        report = sb.report()
+        assert (report["unknown"]["id_conflicts"], report["unknown"]["cost"]) == (0, 1), (name, report["unknown"])
+
+
+@case("cache writes: a fork's copy with the split known prices a request held without it, with no conflict, wherever either copy is")
+def _():
+    for old_exported, fork_exported in ((False, False), (True, False), (False, True), (True, True)):
+        name = f"fill-fork-{old_exported:d}{fork_exported:d}"
+        sb = Sandbox(name)
+        bare_store(sb)
+        repo = make_repo(sb.root / "repo")
+        path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+        capture(sb, path)
+        forget_writes(sb.ledger / "pending" / "claude" / "sess-a.jsonl")
+        if old_exported:
+            assert sb.ledger_cmd("export", "--session", "sess-a")[0] == 0
+        fork = write_transcript(sb.root / "proj", "sess-b", [adv_line("msg_x", repo)])
+        assert capture(sb, fork)["conflicts"] == 0, name
+        if fork_exported:
+            assert sb.ledger_cmd("export", "--session", "sess-b")[0] == 0
+        before = {(r["session"], r["id"]): r for r in sb.pending() + sb.exported()}
+        report = sb.report()
+        assert (report["requests"], report["priced"], report["unknown"]["id_conflicts"]) == (2, 2, 0), (name, report)
+        assert Decimal(report["total_cost"]) == THREE_COST, (name, report["total_cost"])
+        code, out, err = sb.ledger_cmd("records", "--since", "2026-10-01", "--until", "2026-10-31")
+        assert code == 0, err
+        kept = next(row for row in map(json.loads, out.splitlines()) if row["id"] == "claude:msg_x")
+        assert (kept["session"], kept["cache_write_1h"], kept["conflict"]) == ("sess-b", 4983, False), (name, kept)
+        assert {(r["session"], r["id"]): r for r in sb.pending() + sb.exported()} == before, "nothing stored is rewritten"
+        assert before[("sess-a", "claude:msg_x")]["cache_write_1h"] is None
+
+
+@case("cache writes: a held record with the split known and a copy read without it is a repeat, not a conflict")
+def _():
+    sb = Sandbox("fill-reverse")
+    repo = make_repo(sb.root / "repo")
+    path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+    capture(sb, path)
+    with open(path, "a") as handle:
+        handle.write(adv_line("msg_x", repo, text="block 1", iterations=[]) + "\n")   # unknown writes
+    summary = capture(sb, path)
+    assert (summary["new"], summary["duplicates"], summary["conflicts"]) == (0, 1, 0), summary
+    report = sb.report()
+    assert (report["priced"], report["unknown"]["id_conflicts"]) == (2, 0), report
+
+
+# (what the held record differs in besides its writes being unknown or not, what the line read differs in)
+STILL_CONFLICTS = {
+    "input differs": ({"input": 5}, {}),
+    "output differs": ({"output": 5}, {}),
+    "cache read differs": ({"cache_read": 5}, {}),
+    "model differs": ({"model": HAIKU}, {}),
+    "only the 1-hour figure unknown": ({"cache_write_5m": 0}, {}),
+    "only the 5-minute figure unknown": ({"cache_write_1h": 4983}, {}),
+    "both fully known, other writes": ({"cache_write_5m": 4983, "cache_write_1h": 0}, {}),
+    "both unknown, input differs": ({"input": 5}, {"iterations": []}),
+}
+
+
+@case("cache writes: copies that differ in more than unknown writes still conflict at capture")
+def _():
+    for number, (label, (held_change, read_change)) in enumerate(STILL_CONFLICTS.items()):
+        sb = Sandbox(f"fill-edge-{number}")
+        repo = make_repo(sb.root / "repo")
+        path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+        capture(sb, path)
+        forget_writes(sb.ledger / "pending" / "claude" / "sess-a.jsonl", **held_change)
+        shutil.rmtree(sb.ledger / "state")
+        path.write_text(adv_line("msg_x", repo, **read_change) + "\n")
+        summary = capture(sb, path)
+        assert (summary["new"], summary["conflicts"]) == (0, 1), (label, summary)
+        assert sb.report()["unknown"]["id_conflicts"] == 1, label
+
+
+def copy_of(**change) -> dict:
+    """One copy of the request `claude:x1` as merge_sources() takes it."""
+    return ledger_cost.project({**record(1, model=OPUS, inp=4, out=6, cache_read=7, w5=0, w1=4983), **change})
+
+
+UNKNOWN_WRITES = {"cache_write_5m": None, "cache_write_1h": None}
+
+
+def merged(*sources: list) -> tuple[list, int]:
+    rows, conflicts, _ = ledger_cost.merge_sources(list(sources), set())
+    return rows, len(conflicts)
+
+
+@case("cache writes: the merge keeps the copy with the known writes, whichever source or order it comes in")
+def _():
+    known, unknown = copy_of(), copy_of(**UNKNOWN_WRITES, session="s0")
+    for label, sources in (("known first", ([known], [unknown], [])), ("known last", ([unknown], [], [known])),
+                           ("between", ([unknown], [known], [unknown])), ("one source", ([unknown, known], [], [])),
+                           ("twice", ([unknown, unknown], [known], []))):
+        assert merged(*sources) == ([known], 0), (label, merged(*sources))
+    other = copy_of(cache_write_5m=4983, cache_write_1h=0)
+    assert merged([unknown], [known], [other]) == ([known], 1), "two known copies that disagree still conflict"
+
+
+@case("cache writes: in the merge, other differing copies conflict and the first copy is kept, as before")
+def _():
+    for label, (held_change, read_change) in STILL_CONFLICTS.items():
+        held = copy_of(**{**UNKNOWN_WRITES, **held_change})
+        read = copy_of(**(UNKNOWN_WRITES if read_change else {}))
+        for first, second in ((held, read), (read, held)):
+            assert merged([first], [], [second]) == ([first], 1), (label, merged([first], [], [second]))
+    first, second = copy_of(session="s9"), copy_of(input=5, session="s0")
+    assert merged([first], [second], []) == ([first], 1), "a real conflict: the first source's copy"
+    assert merged([second], [first], []) == ([second], 1)
+    assert merged([second, first], [], []) == ([first], 1), "inside one source: the first by time, id and line"
+
+
 @case("advisor: a message that called it, on three lines, is one message record (its own) and one advisor record; a second capture adds nothing")
 def _():
     sb = Sandbox("advisor-lines")

@@ -88,7 +88,8 @@ its repository. Nothing is written under a product repository.
 the two keys double-counts; Codex `codex:<session>:<n>`, never merged across sessions; OpenCode
 `opencode:<message id>`; an advisor request of Claude has its own (above). The copies of
 one request (one per content block, or in a forked transcript) count once. Copies whose usage differs are kept
-once and reported as conflicts. A request with no id is kept and counted as unidentified; identical unidentified rows are separate requests and all of them are exported and counted.
+once and reported as conflicts (but for a copy that only lacks the cache writes: **Cache writes**,
+below). A request with no id is kept and counted as unidentified; identical unidentified rows are separate requests and all of them are exported and counted.
 
 **Attribution**, in order of evidence: the branch the HEAD reflog of the request's own directory
 (the subagent's worktree, else the record's `cwd`) names at the request's time (`reflog`), with
@@ -130,10 +131,15 @@ breaks down only the first `message` entry at its top level, so a message whose 
 does not add up takes the sums of its `message` iterations' breakdowns instead, when there is at
 least one such entry, each has both figures and together they are exactly that total.
 
-Requests captured before this rule keep their unknown cost: stored records are not rewritten. When
-capture reads such a request again (a transcript replaced or its state lost, a fork or resumed
-session, a later line of a message already stored), the copy now has known writes, differs from the
-stored record and is reported as an id conflict.
+A stored record is never rewritten. A request held with unknown cache writes stays unknown unless
+another copy of it (the transcript of a fork or of a resumed session) is captured with the split
+known; `report`, `views` and `records` then count that copy, with its price, session and
+attribution, whether either is pending, exported or in the store. Neither case is an id conflict:
+two copies of an id with the same model, input, output and cache read, one with both cache writes
+unknown and the other with both known, are one request, one of them less known. Read again in its
+own session (a transcript replaced or its state lost, a later line of a message already stored) it
+is a repeat like any other. Every other difference is a conflict. A plumb from before this rule
+counts such a pair as a conflict.
 
 **Advisor requests (Claude).** Claude Code's advisor tool sends the conversation to a second model.
 The call's tokens are not in the assistant record's top-level `message.usage` numbers, which are the
@@ -152,7 +158,7 @@ the saved offset, so the advisor requests in the lines already read stay uncount
 option reads a session from its start, and nothing is backfilled. A transcript that capture does read
 from the start (one that became shorter or was replaced, or a forked transcript, which is a new file
 holding a copy of the history) gives the advisor requests in it; the ids already held absorb the
-rest, but for the conflicts of the cache-write rule above.
+rest.
 
 `remote_session` (0.20.0) is the cloud session id the runtime exposes in
 `CLAUDE_CODE_REMOTE_SESSION_ID` (`<prefix>_<id>`), reduced to `<id>`, the part after the first
@@ -529,7 +535,7 @@ the allowlisted fields above, in that order, then
 |---|---|
 | `cost_usd` | The request's list-price cost as an exact decimal string with nine places (BigQuery `NUMERIC` keeps nine), priced as `report` prices it; `null` when it cannot be known, never `0` |
 | `price_version` | The `id` of the price version that priced it, or `null` |
-| `conflict` | The id has copies with different tokens or model; the row is the first copy, as `report` counts it |
+| `conflict` | The id has conflicting copies (different tokens or model, but see **Cache writes** above); the row is the copy `report` counts |
 
 Nothing else leaves the machine: the line holds the allowlist and these three. The same records give
 the same bytes. `--out` writes the file atomically; without it the lines go to standard output and the

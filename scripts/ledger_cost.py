@@ -268,6 +268,14 @@ def tokens_of(record: dict[str, Any]) -> tuple[Any, ...]:
     return (record["model"],) + tuple(record[key] for key in TOKEN_FIELDS)
 
 
+def same_request_less_known(one: tuple[Any, ...], other: tuple[Any, ...]) -> bool:
+    """Whether two differing copies of one request id, as tokens_of() gives them, are the same
+    request with one of them less known: the model, input, output and cache read are equal, one copy
+    has both cache writes unknown and the other has both. Such a pair is not an id conflict."""
+    return one[:4] == other[:4] and any(
+        less[4:] == (None, None) and None not in more[4:] for less, more in ((one, other), (other, one)))
+
+
 def unique_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Drop exact repeats of rows that have an id (a pending line that is also in the exported file).
     Same id with a different payload is a conflict, handled by the caller; here only identical lines
@@ -750,7 +758,8 @@ def capture_claude_file(path: Path, is_main: bool, offset: int, capture: Capture
         for request, identity, advisor in requests:
             if identity is not None and identity in capture.known:
                 capture.counts["duplicates"] += 1
-                if request_tokens(request) != capture.known[identity] and identity not in capture.conflicts:
+                tokens, held = request_tokens(request), capture.known[identity]
+                if tokens != held and not same_request_less_known(tokens, held) and identity not in capture.conflicts:
                     capture.conflicts.append(identity)
                 continue
             sidechain = request["sidechain"] or not is_main
@@ -2085,7 +2094,8 @@ def fetch_store(store: str, cache: Path) -> tuple[list[dict[str, Any]], set[str]
 
 def merge_sources(sources: list[list[dict[str, Any]]], local_conflicts: set[str]) -> tuple[list[dict[str, Any]], set[str], int]:
     """One record per id (first source wins); the same id with different tokens or model is a
-    conflict. Records without an id are never merged with another, except that the same row
+    conflict. Not so a pair where one copy only lacks the cache writes (same_request_less_known):
+    the copy that has them is the one kept, whichever source holds it. Records without an id are never merged with another, except that the same row
     held by two sources (local copy and store copy) is one row."""
     by_id: dict[str, dict[str, Any]] = {}
     conflicts = set(local_conflicts)
@@ -2101,7 +2111,11 @@ def merge_sources(sources: list[list[dict[str, Any]]], local_conflicts: set[str]
             elif record["id"] not in by_id:
                 by_id[record["id"]] = record
             elif tokens_of(record) != tokens_of(by_id[record["id"]]):
-                conflicts.add(record["id"])
+                held = by_id[record["id"]]
+                if not same_request_less_known(tokens_of(record), tokens_of(held)):
+                    conflicts.add(record["id"])
+                elif held["cache_write_5m"] is None:
+                    by_id[record["id"]] = record   # the copy that knows the cache writes, wherever it is
         null_counts.append(counter)
     merged = list(by_id.values())
     unidentified = 0
@@ -2689,7 +2703,8 @@ def records_parser() -> argparse.ArgumentParser:
 def warehouse_row(record: dict[str, Any], versions: list[dict[str, Any]], conflicts: set[str]) -> dict[str, Any]:
     """The record's allowlisted fields, then `cost_usd` (an exact decimal string, or null when the cost
     cannot be known: never 0 for unknown), `price_version` (the id of the price version used, or null)
-    and `conflict` (the id has copies with different tokens or model; this row is the first copy)."""
+    and `conflict` (the id has conflicting copies, as merge_sources() decides; this row is the copy
+    it kept)."""
     row = {key: record.get(key) for key in FIELDS}
     parts = price_request(record, versions)
     moment = parse_time(record["time"])
