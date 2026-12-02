@@ -5,8 +5,9 @@
 
 REFERENCE is the awk program as it was while it cut an unquoted value with two unanchored
 substitutions, copied verbatim. The script must print, byte for byte, what that program printed.
-One `ok` / `NG` line per case and locale; exit 1 when any case is NG. The times at the end are
-printed numbers: no case asserts one.
+One `ok` / `NG` line per case and locale; exit 1 when any case is NG. The long values at the end
+are compared with what their construction says, not with REFERENCE, which is slow on them. Their
+times are printed numbers: no case asserts one.
 """
 from __future__ import annotations
 
@@ -152,17 +153,26 @@ def main() -> int:
             for problem in problems[:5]:
                 print(f"  NG   [{locale}] generated {problem}")
 
-    print("times of the script, seconds (printed, not asserted):")
+    print("long values: the output is asserted, the time in seconds is only printed:")
     for size in (10_000, 20_000):
-        for name, value in (("a word, spaces, a word", "a" + " " * size + "b"),
-                            ("a word, trailing spaces", "a" + " " * size),
-                            ("spaces before #", "a" + " " * size + "# c")):
+        # (name, value in the file, what the way it was built says the script prints)
+        for name, value, kept in (
+                ("a word, spaces, a word", "a" + " " * size + "b", "a" + " " * size + "b"),
+                ("a word, trailing spaces", "a" + " " * size, "a"),
+                ("spaces before #", "a" + " " * size + "# c", "a"),
+                ("a word with no white space", "a" * size + "b", "a" * size + "b")):
             path = ROOT / "long"
             path.write_text(f"k = {value}\n")
             start = time.perf_counter()
-            subprocess.run(["bash", str(SCRIPT), "k"], capture_output=True, check=True,
-                           env={**os.environ, "PLUMB_CONFIG": str(path)})
-            print(f"       {size:>7} {name}: {time.perf_counter() - start:.3f}")
+            run = subprocess.run(["bash", str(SCRIPT), "k"], capture_output=True, timeout=120,
+                                 env={**os.environ, "PLUMB_CONFIG": str(path)})
+            seconds = time.perf_counter() - start
+            expected = f"{kept}\n".encode()
+            wrong = (run.returncode, run.stdout) != (0, expected)
+            failed += wrong
+            detail = (f": expected exit 0 and {len(expected)} bytes, got exit {run.returncode} and"
+                      f" {len(run.stdout)} bytes ending {run.stdout[-12:]!r}") if wrong else ""
+            print(f"  {'NG' if wrong else 'ok':4} {size:>6} {name} ({seconds:.3f} s){detail}")
 
     if failed:
         print(f"{failed} case(s) failed")
