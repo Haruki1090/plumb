@@ -602,6 +602,433 @@ def _():
     assert report["unknown"]["id_conflicts"] == 1, report["unknown"]
 
 
+# ---------------------------------------------------------------- capture: the advisor tool's requests
+
+FABLE = "claude-fable-5-2"
+
+
+def iteration(kind="message", model=None, inp=0, out=0, read=0, w5=0, w1=0) -> dict:
+    """One entry of `usage.iterations`; an `advisor_message` names its model, a `message` does not."""
+    entry = {"type": kind, **usage(inp=inp, out=out, read=read, w5=w5, w1=w1)}
+    if model:
+        entry["model"] = model
+    return entry
+
+
+def with_iterations(iterations, base: dict | None = None) -> dict:
+    return {**(base if base is not None else usage()), "iterations": iterations}
+
+
+def three_iterations() -> dict:
+    """The shape Claude Code writes for a message that called the advisor once. As in real
+    transcripts, the top-level cache_creation breakdown covers the first `message` entry only."""
+    top = {"input_tokens": 4, "output_tokens": 1206, "cache_read_input_tokens": 372441,
+           "cache_creation_input_tokens": 4983,
+           "cache_creation": {"ephemeral_1h_input_tokens": 1293, "ephemeral_5m_input_tokens": 0}}
+    return with_iterations([iteration(inp=2, out=933, read=185574, w1=1293),
+                            iteration("advisor_message", FABLE, inp=37501, out=3908),
+                            iteration(inp=2, out=273, read=186867, w1=3690)], top)
+
+
+def numbers(row: dict) -> tuple:
+    return tuple(row[key] for key in ("model", *ledger_cost.TOKEN_FIELDS))
+
+
+@case("cache writes: a message whose top level breaks down its first iteration only takes the sum of its `message` iterations and is priced; the advisor record is as before")
+def _():
+    sb = Sandbox("writes-iterations")
+    repo = make_repo(sb.root / "repo")
+    capture(sb, write_transcript(sb.root / "proj", "sess-w", [
+        assistant("msg_w", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=three_iterations())]))
+    got = {r["id"]: numbers(r) for r in sb.pending()}
+    assert got == {"claude:msg_w": (OPUS, 4, 1206, 372441, 0, 4983),
+                   "claude:msg_w:advisor:0": (FABLE, 37501, 3908, 0, 0, 0)}, got
+    report = sb.report()
+    assert (report["requests"], report["priced"], report["unknown"]["cost"]) == (2, 2, 0), report
+    # Opus 5.5 at 4 in, 20 out, 0.20 read, 2 x 4 for a 1-hour write; Fable 5.2 at 8 in, 40 out.
+    message = Decimal("0.000016") + Decimal("0.02412") + Decimal("0.0744882") + Decimal("0.039864")
+    advisor = Decimal("0.300008") + Decimal("0.15632")
+    assert Decimal(report["total_cost"]) == message + advisor, report["total_cost"]
+
+
+@case("cache writes: the `message` iterations are used only when the top level cannot say and they account for its total exactly")
+def _():
+    def writes(use: dict) -> tuple:
+        request = ledger_cost.claude_request(json.loads(assistant("msg_r", "2026-10-10T00:00:00Z", "/x", "main", use=use)))
+        return request["cache_write_5m"], request["cache_write_1h"]
+
+    def top(total=4983, breakdown=(0, 1293)) -> dict:
+        row = {"input_tokens": 4, "output_tokens": 1, "cache_read_input_tokens": 0, "cache_creation_input_tokens": total}
+        if breakdown is not None:
+            row["cache_creation"] = {key: value for key, value in zip(
+                ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"), breakdown) if value is not None}
+        return row
+
+    good = [iteration(w1=1293), iteration(w5=90, w1=3600)]
+    bare = {"type": "message", "cache_creation_input_tokens": 3690}
+    half = {**bare, "cache_creation": {"ephemeral_1h_input_tokens": 3690}}
+    advisor = iteration("advisor_message", FABLE, w1=3690)
+    for label, use, expected in (
+            ("summed over a mismatch", with_iterations(good, top()), (90, 4893)),
+            ("summed over a missing breakdown", with_iterations(good, top(breakdown=None)), (90, 4893)),
+            ("summed over a one-sided breakdown", with_iterations(good, top(breakdown=(None, 4983))), (90, 4893)),
+            ("other entries are skipped", with_iterations([None, "x", advisor, *good], top()), (90, 4893)),
+            ("iterations short of the total", with_iterations([iteration(w1=1293), iteration(w1=3000)], top()), (None, None)),
+            ("iterations over the total", with_iterations([iteration(w1=1293), iteration(w1=3691)], top()), (None, None)),
+            ("an iteration without a breakdown", with_iterations([iteration(w1=4983), bare], top()), (None, None)),
+            ("an iteration with one figure", with_iterations([iteration(w1=1293), half], top()), (None, None)),
+            ("an advisor entry never enters", with_iterations([iteration(w1=1293), advisor], top()), (None, None)),
+            ("no message entry, a total of 0", with_iterations([advisor], top(total=0, breakdown=(3, 0))), (None, None)),
+            ("a top level that adds up wins", with_iterations(good, top(breakdown=(4983, 0))), (4983, 0)),
+            ("no iterations, no breakdown", top(breakdown=None), (4983, 0)),
+            ("unusable iterations, no breakdown", with_iterations([bare], top(breakdown=None)), (4983, 0)),
+            ("no iterations, a mismatch", top(), (None, None))):
+        assert writes(use) == expected, (label, writes(use), expected)
+
+
+@case("cache writes: a stored message with unknown writes keeps them; the lines read from the saved offset take the rule, with no conflict")
+def _():
+    sb = Sandbox("writes-forward")
+    repo = make_repo(sb.root / "repo")
+    path = write_transcript(sb.root / "proj", "sess-f", [
+        assistant("msg_before", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=three_iterations())])
+    capture(sb, path)
+    held = sb.ledger / "pending" / "claude" / "sess-f.jsonl"
+    rows = [json.loads(row) for row in held.read_text().splitlines()]
+    rows[0].update({"cache_write_5m": None, "cache_write_1h": None})   # as stored before the rule
+    held.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+    with open(path, "a") as handle:
+        handle.write(assistant("msg_after", "2026-10-10T00:00:01Z", repo, "feat/a", model=OPUS, use=three_iterations()) + "\n")
+    summary = capture(sb, path)
+    assert (summary["new"], summary["duplicates"], summary["conflicts"]) == (2, 0, 0), summary
+    got = {r["id"]: (r["cache_write_5m"], r["cache_write_1h"]) for r in sb.pending() if r["role"] == "main"}
+    assert got == {"claude:msg_before": (None, None), "claude:msg_after": (0, 4983)}, got
+    report = sb.report()
+    assert (report["unknown"]["cost"], report["unknown"]["id_conflicts"]) == (1, 0), report["unknown"]
+
+
+def forget_writes(ledger_file: Path, **change) -> None:
+    """Rewrite the messages of a ledger file as a plumb from before the iteration rule stored them,
+    their cache writes unknown; `change` then alters fields. Advisor records stay as they are."""
+    rows = [json.loads(line) for line in ledger_file.read_text().splitlines()]
+    for row in rows:
+        if row["role"] != "advisor":
+            row.update({"cache_write_5m": None, "cache_write_1h": None, **change})
+    ledger_file.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+
+
+def adv_line(mid: str, repo: Path, second: int = 0, text: str = "hello", **change) -> str:
+    return assistant(mid, f"2026-10-10T00:00:{second:02d}Z", repo, "feat/a", model=OPUS,
+                     use={**three_iterations(), **change}, text=text)
+
+
+THREE_COST = Decimal("0.1384882") + Decimal("0.456328")   # the three-iteration message and its advisor call
+
+
+@case("cache writes: an older record of this session read again with the split known is no conflict, and stays as stored: a later line, a lost state file, a replaced transcript")
+def _():
+    for name in ("later-line", "state-lost", "replaced"):
+        sb = Sandbox("fill-" + name)
+        repo = make_repo(sb.root / "repo")
+        path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+        capture(sb, path)
+        held = sb.ledger / "pending" / "claude" / "sess-a.jsonl"
+        forget_writes(held)
+        stored = held.read_text().splitlines()
+        if name == "later-line":
+            with open(path, "a") as handle:
+                handle.write(adv_line("msg_x", repo, text="block 1") + "\n")
+        elif name == "state-lost":
+            shutil.rmtree(sb.ledger / "state")
+        else:
+            path.write_text(adv_line("msg_new", repo, 1) + "\n" + adv_line("msg_x", repo) + "\n")
+        summary = capture(sb, path)
+        new = 2 if name == "replaced" else 0
+        assert (summary["new"], summary["duplicates"], summary["conflicts"]) == (new, 2, 0), (name, summary)
+        assert held.read_text().splitlines()[:2] == stored and len(sb.pending()) == 2 + new, (name, sb.pending())
+        report = sb.report()
+        assert (report["unknown"]["id_conflicts"], report["unknown"]["cost"]) == (0, 1), (name, report["unknown"])
+
+
+@case("cache writes: a fork's copy with the split known prices a request held without it, with no conflict, wherever either copy is")
+def _():
+    for old_exported, fork_exported in ((False, False), (True, False), (False, True), (True, True)):
+        name = f"fill-fork-{old_exported:d}{fork_exported:d}"
+        sb = Sandbox(name)
+        bare_store(sb)
+        repo = make_repo(sb.root / "repo")
+        path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+        capture(sb, path)
+        forget_writes(sb.ledger / "pending" / "claude" / "sess-a.jsonl")
+        if old_exported:
+            assert sb.ledger_cmd("export", "--session", "sess-a")[0] == 0
+        fork = write_transcript(sb.root / "proj", "sess-b", [adv_line("msg_x", repo)])
+        assert capture(sb, fork)["conflicts"] == 0, name
+        if fork_exported:
+            assert sb.ledger_cmd("export", "--session", "sess-b")[0] == 0
+        before = {(r["session"], r["id"]): r for r in sb.pending() + sb.exported()}
+        report = sb.report()
+        assert (report["requests"], report["priced"], report["unknown"]["id_conflicts"]) == (2, 2, 0), (name, report)
+        assert Decimal(report["total_cost"]) == THREE_COST, (name, report["total_cost"])
+        code, out, err = sb.ledger_cmd("records", "--since", "2026-10-01", "--until", "2026-10-31")
+        assert code == 0, err
+        kept = next(row for row in map(json.loads, out.splitlines()) if row["id"] == "claude:msg_x")
+        assert (kept["session"], kept["cache_write_1h"], kept["conflict"]) == ("sess-b", 4983, False), (name, kept)
+        assert {(r["session"], r["id"]): r for r in sb.pending() + sb.exported()} == before, "nothing stored is rewritten"
+        assert before[("sess-a", "claude:msg_x")]["cache_write_1h"] is None
+
+
+@case("cache writes: a held record with the split known and a copy read without it is a repeat, not a conflict")
+def _():
+    sb = Sandbox("fill-reverse")
+    repo = make_repo(sb.root / "repo")
+    path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+    capture(sb, path)
+    with open(path, "a") as handle:
+        handle.write(adv_line("msg_x", repo, text="block 1", iterations=[]) + "\n")   # unknown writes
+    summary = capture(sb, path)
+    assert (summary["new"], summary["duplicates"], summary["conflicts"]) == (0, 1, 0), summary
+    report = sb.report()
+    assert (report["priced"], report["unknown"]["id_conflicts"]) == (2, 0), report
+
+
+# (what the held record differs in besides its writes being unknown or not, what the line read differs in)
+STILL_CONFLICTS = {
+    "input differs": ({"input": 5}, {}),
+    "output differs": ({"output": 5}, {}),
+    "cache read differs": ({"cache_read": 5}, {}),
+    "model differs": ({"model": HAIKU}, {}),
+    "only the 1-hour figure unknown": ({"cache_write_5m": 0}, {}),
+    "only the 5-minute figure unknown": ({"cache_write_1h": 4983}, {}),
+    "both fully known, other writes": ({"cache_write_5m": 4983, "cache_write_1h": 0}, {}),
+    "both unknown, input differs": ({"input": 5}, {"iterations": []}),
+}
+
+
+@case("cache writes: copies that differ in more than unknown writes still conflict at capture")
+def _():
+    for number, (label, (held_change, read_change)) in enumerate(STILL_CONFLICTS.items()):
+        sb = Sandbox(f"fill-edge-{number}")
+        repo = make_repo(sb.root / "repo")
+        path = write_transcript(sb.root / "proj", "sess-a", [adv_line("msg_x", repo)])
+        capture(sb, path)
+        forget_writes(sb.ledger / "pending" / "claude" / "sess-a.jsonl", **held_change)
+        shutil.rmtree(sb.ledger / "state")
+        path.write_text(adv_line("msg_x", repo, **read_change) + "\n")
+        summary = capture(sb, path)
+        assert (summary["new"], summary["conflicts"]) == (0, 1), (label, summary)
+        assert sb.report()["unknown"]["id_conflicts"] == 1, label
+
+
+def copy_of(**change) -> dict:
+    """One copy of the request `claude:x1` as merge_sources() takes it."""
+    return ledger_cost.project({**record(1, model=OPUS, inp=4, out=6, cache_read=7, w5=0, w1=4983), **change})
+
+
+UNKNOWN_WRITES = {"cache_write_5m": None, "cache_write_1h": None}
+
+
+def merged(*sources: list) -> tuple[list, int]:
+    rows, conflicts, _ = ledger_cost.merge_sources(list(sources), set())
+    return rows, len(conflicts)
+
+
+@case("cache writes: the merge keeps the copy with the known writes, whichever source or order it comes in")
+def _():
+    known, unknown = copy_of(), copy_of(**UNKNOWN_WRITES, session="s0")
+    for label, sources in (("known first", ([known], [unknown], [])), ("known last", ([unknown], [], [known])),
+                           ("between", ([unknown], [known], [unknown])), ("one source", ([unknown, known], [], [])),
+                           ("twice", ([unknown, unknown], [known], []))):
+        assert merged(*sources) == ([known], 0), (label, merged(*sources))
+    other = copy_of(cache_write_5m=4983, cache_write_1h=0)
+    assert merged([unknown], [known], [other]) == ([known], 1), "two known copies that disagree still conflict"
+
+
+@case("cache writes: in the merge, other differing copies conflict and the first copy is kept, as before")
+def _():
+    for label, (held_change, read_change) in STILL_CONFLICTS.items():
+        held = copy_of(**{**UNKNOWN_WRITES, **held_change})
+        read = copy_of(**(UNKNOWN_WRITES if read_change else {}))
+        for first, second in ((held, read), (read, held)):
+            assert merged([first], [], [second]) == ([first], 1), (label, merged([first], [], [second]))
+    first, second = copy_of(session="s9"), copy_of(input=5, session="s0")
+    assert merged([first], [second], []) == ([first], 1), "a real conflict: the first source's copy"
+    assert merged([second], [first], []) == ([second], 1)
+    assert merged([second, first], [], []) == ([first], 1), "inside one source: the first by time, id and line"
+
+
+@case("advisor: a message that called it, on three lines, is one message record (its own) and one advisor record; a second capture adds nothing")
+def _():
+    sb = Sandbox("advisor-lines")
+    repo = make_repo(sb.root / "repo")
+    use = three_iterations()
+    lines = [assistant("msg_adv", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=use, text=f"block {n}") for n in range(3)]
+    path = write_transcript(sb.root / "proj", "sess-adv", lines)
+    first = capture(sb, path)
+    assert (first["new"], first["duplicates"], first["conflicts"], first["unidentified"]) == (2, 4, 0, 0), first
+    got = {r["id"]: r for r in sb.pending()}
+    assert len(sb.pending()) == 2 and set(got) == {"claude:msg_adv", "claude:msg_adv:advisor:0"}, sorted(got)
+    message, advisor = got["claude:msg_adv"], got["claude:msg_adv:advisor:0"]
+    assert (*numbers(message), message["role"]) == (OPUS, 4, 1206, 372441, 0, 4983, "main"), message
+    assert numbers(advisor) == (FABLE, 37501, 3908, 0, 0, 0), advisor
+    assert (advisor["role"], advisor["agent_type"], advisor["agent_id"]) == ("advisor", None, None), advisor
+    for key in ("time", "session", "runtime", "repository", "branch", "attribution_source", "remote_session"):
+        assert advisor[key] == message[key], (key, advisor, message)
+    assert list(advisor) == list(ledger_cost.FIELDS), list(advisor)
+    # But for the cache writes its `message` iterations give, the message's record is the one the same
+    # line gives without `iterations` (whose top-level breakdown then does not add up).
+    plain = Sandbox("advisor-lines-plain")
+    del use["iterations"]
+    capture(plain, write_transcript(plain.root / "proj", "sess-adv", [
+        assistant("msg_adv", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=use)]))
+    assert plain.pending() == [{**message, "cache_write_5m": None, "cache_write_1h": None}], (plain.pending(), message)
+    second = capture(sb, path)
+    assert second["new"] == 0 and second["conflicts"] == 0 and len(sb.pending()) == 2, second
+
+
+@case("advisor: a message already held gets its advisor request when its transcript is read again, and a fork counts it once")
+def _():
+    sb = Sandbox("advisor-reread")
+    repo = make_repo(sb.root / "repo")
+    line = assistant("msg_old", "2026-10-10T00:00:00Z", repo, "feat/a", model=OPUS, use=three_iterations())
+    path = write_transcript(sb.root / "proj", "sess-re", [line])
+    capture(sb, path)
+    held = sb.ledger / "pending" / "claude" / "sess-re.jsonl"
+    held.write_text("".join(row + "\n" for row in held.read_text().splitlines() if ":advisor:" not in row))   # the advisor record is missing
+    assert capture(sb, path)["new"] == 0, "the saved offset: nothing is read again"
+    shutil.rmtree(sb.ledger / "state")
+    again = capture(sb, path)
+    assert (again["new"], again["duplicates"], again["conflicts"]) == (1, 1, 0), again
+    assert sorted(r["id"] for r in sb.pending()) == ["claude:msg_old", "claude:msg_old:advisor:0"], sb.pending()
+    capture(sb, write_transcript(sb.root / "proj", "sess-fork", [line]))
+    report = sb.report()
+    assert report["requests"] == 2 and report["unknown"]["id_conflicts"] == 0, report
+
+
+@case("advisor: each advisor entry of a message is its own record, numbered among them, with the message's rule for cache writes")
+def _():
+    sb = Sandbox("advisor-two")
+    repo = make_repo(sb.root / "repo")
+    no_breakdown = {"type": "advisor_message", "model": FABLE, "input_tokens": 3, "output_tokens": 4,
+                    "cache_read_input_tokens": 5, "cache_creation_input_tokens": 60}
+    wrong_sum = {**no_breakdown, "cache_creation": {"ephemeral_5m_input_tokens": 1, "ephemeral_1h_input_tokens": 2}}
+    use = with_iterations([iteration(inp=1000), {"type": "advisor_message", "model": FABLE},   # no number: no request
+                           iteration("advisor_message", FABLE, inp=11, w5=7, w1=8), iteration(inp=1),
+                           no_breakdown, wrong_sum])
+    path = write_transcript(sb.root / "proj", "sess-two", [assistant("msg_two", "2026-10-10T00:00:00Z", repo, "feat/a", use=use)])
+    assert capture(sb, path)["new"] == 4, sb.pending()
+    got = {r["id"].removeprefix("claude:msg_two"): numbers(r) for r in sb.pending() if r["role"] == "advisor"}
+    assert got == {":advisor:1": (FABLE, 11, 0, 0, 7, 8), ":advisor:2": (FABLE, 3, 4, 5, 60, 0),
+                   ":advisor:3": (FABLE, 3, 4, 5, None, None)}, got
+
+
+@case("advisor: iterations that are missing, empty, not a list or not objects are no advisor request and no error")
+def _():
+    sb = Sandbox("advisor-malformed")
+    repo = make_repo(sb.root / "repo")
+    shapes = [usage(), with_iterations([]), with_iterations("advisor_message"), with_iterations([None, "advisor_message"]),
+              with_iterations({"type": "advisor_message"}), with_iterations(7), with_iterations(None)]
+    lines = [assistant(f"msg_{n}", f"2026-10-10T00:00:0{n}Z", repo, "feat/a", use=use) for n, use in enumerate(shapes)]
+    summary = capture(sb, write_transcript(sb.root / "proj", "sess-bad", lines))
+    assert (summary["new"], summary["skipped_lines"], summary["conflicts"]) == (len(shapes), 0, 0), summary
+    rows = sb.pending()
+    assert [r["role"] for r in rows] == ["main"] * len(shapes), rows
+    assert {numbers(r) for r in rows} == {(HAIKU, 1000, 0, 0, 0, 0)}, rows
+
+
+@case("advisor: called from a subagent it keeps the calling agent's type, id, worktree branch and time")
+def _():
+    sb = Sandbox("advisor-side")
+    repo = make_repo(sb.root / "repo")
+    wt = sb.root / "wt"
+    git(repo, "worktree", "add", "-q", "-b", "feat/wt", str(wt), at="2026-10-10T00:00:00Z")
+    main = write_transcript(sb.root / "proj", "sess-side", [assistant("msg_main", "2026-10-10T00:00:00Z", repo, "main")])
+    sub = sb.root / "proj" / "sess-side" / "subagents"
+    sub.mkdir(parents=True)
+    use = with_iterations([iteration(inp=1000), iteration("advisor_message", FABLE, inp=50)])
+    (sub / "agent-w1.jsonl").write_text(assistant("msg_w1", "2026-10-10T00:00:01Z", wt, "main", side=True, agent="w1", use=use) + "\n")
+    (sub / "agent-w1.meta.json").write_text(json.dumps({"agentType": "implementer", "worktreePath": str(wt)}))
+    capture(sb, main)
+    got = {r["id"]: r for r in sb.pending()}
+    message, advisor = got["claude:msg_w1"], got["claude:msg_w1:advisor:0"]
+    assert message["role"] == "subagent", message
+    assert (advisor["role"], advisor["agent_type"], advisor["agent_id"], advisor["branch"]) == ("advisor", "implementer", "w1", "feat/wt"), advisor
+    for key in ("time", "session", "agent_type", "agent_id", "repository", "branch", "attribution_source"):
+        assert advisor[key] == message[key], (key, advisor, message)
+
+
+@case("advisor: a message without an id gives an advisor request without one, counted as unidentified")
+def _():
+    sb = Sandbox("advisor-noid")
+    repo = make_repo(sb.root / "repo")
+    use = with_iterations([iteration(inp=1000), iteration("advisor_message", FABLE, inp=50)])
+    summary = capture(sb, write_transcript(sb.root / "proj", "sess-noid", [assistant(None, "2026-10-10T00:00:00Z", repo, "feat/a", use=use)]))
+    assert (summary["new"], summary["unidentified"]) == (2, 2), summary
+    assert [(r["id"], r["role"]) for r in sb.pending()] == [(None, "main"), (None, "advisor")], sb.pending()
+
+
+@case("advisor: an entry with an unknown model, or none, has an unknown cost, counted and not guessed")
+def _():
+    sb = Sandbox("advisor-unknown")
+    repo = make_repo(sb.root / "repo")
+    use = with_iterations([iteration(inp=1000), iteration("advisor_message", "mystery-model-9", inp=500),
+                           iteration("advisor_message", None, inp=500)])
+    capture(sb, write_transcript(sb.root / "proj", "sess-unk", [assistant("msg_u", "2026-10-10T00:00:00Z", repo, "feat/a", use=use)]))
+    report = sb.report()
+    assert (report["requests"], report["priced"], report["unknown"]["cost"]) == (3, 1, 2), report
+    assert Decimal(report["total_cost"]) == Decimal("0.0001"), report["total_cost"]
+    models = {row["name"]: (Decimal(row["cost"]), row["unknown_cost"]) for row in report["by_model"]}
+    assert models["mystery-model-9"] == (0, 1) and models["unknown model"] == (0, 1), models
+    roles = {row["name"]: (row["requests"], row["unknown_cost"]) for row in report["by_role"]}
+    assert roles == {"main": (1, 0), "advisor": (2, 2)}, roles
+
+
+@case("advisor: the report has its cost in the total, by model and the frontier share, and on its own lines by role")
+def _():
+    sb = Sandbox("advisor-report")
+    repo = make_repo(sb.root / "repo")
+    by_main = with_iterations([iteration(inp=1000), iteration("advisor_message", FABLE, inp=100_000, out=10_000)])
+    by_sub = with_iterations([iteration(inp=1000), iteration("advisor_message", OPUS, inp=100_000)])
+    main = write_transcript(sb.root / "proj", "sess-rep", [assistant("msg_m", "2026-10-10T00:00:00Z", repo, "feat/a", use=by_main)])
+    sub = sb.root / "proj" / "sess-rep" / "subagents"
+    sub.mkdir(parents=True)
+    (sub / "agent-i1.jsonl").write_text(assistant("msg_s", "2026-10-10T00:00:01Z", repo, "feat/a", side=True, agent="i1", use=by_sub) + "\n")
+    (sub / "agent-i1.meta.json").write_text(json.dumps({"agentType": "implementer"}))
+    capture(sb, main)
+    report = sb.report()
+    fable, opus, haiku = Decimal("1.2"), Decimal("0.4"), Decimal("0.0001")
+    total = fable + opus + 2 * haiku
+    assert report["requests"] == 4 and Decimal(report["total_cost"]) == total, report
+    assert Decimal(report["frontier_cost"]) == fable + opus, report["frontier_cost"]
+    assert Decimal(report["frontier_share"]) == ((fable + opus) / total).quantize(Decimal("0.0001")), report["frontier_share"]
+    models = {row["name"]: Decimal(row["cost"]) for row in report["by_model"]}
+    assert models == {FABLE: fable, OPUS: opus, HAIKU: 2 * haiku}, models
+    roles = {row["name"]: (Decimal(row["cost"]), row["requests"]) for row in report["by_role"]}
+    assert roles == {"main": (haiku, 1), "subagent:implementer": (haiku, 1), "advisor": (fable, 1),
+                     "advisor:subagent:implementer": (opus, 1)}, roles
+    code, text, err = sb.ledger_cmd("report", "--since", "2026-09-01", "--until", "2026-10-31")
+    assert code == 0 and "1 req  advisor\n" in text and "1 req  advisor:subagent:implementer\n" in text, text + err
+
+
+@case("advisor: a record with no role or an unknown one still reads as main, and an advisor record keeps its role through export")
+def _():
+    old = record(1)
+    del old["role"]
+    for row in (old, record(2), {**record(3), "role": "mystery"}, {**record(4), "role": None}):
+        assert ledger_cost.project(row)["role"] == "main", row
+    assert ledger_cost.project(record(5, role="subagent"))["role"] == "subagent"
+    sb = Sandbox("advisor-export")
+    store = bare_store(sb)
+    put_pending(sb, "s1", [old, record(5, role="advisor", rid="adv")])
+    code, out, err = sb.ledger_cmd("export")
+    assert code == 0, err
+    assert sorted(r["role"] for r in sb.exported()) == ["advisor", "main"], sb.exported()
+    assert sorted(row["name"] for row in sb.report()["by_role"]) == ["advisor", "main"]
+    blob = subprocess.run(["git", "-C", str(store), "show", "refs/heads/plumb-ledger/claude/s1:records.jsonl"],
+                          capture_output=True, text=True).stdout
+    assert '"role":"advisor"' in blob, blob
+
+
 def codex_transcript(path: Path, session: str, model: str = "gpt-test") -> None:
     def tc(total, last):
         return json.dumps({"type": "event_msg", "timestamp": "2026-10-10T00:00:05Z", "payload": {
