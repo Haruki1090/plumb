@@ -139,6 +139,13 @@ if [ "$runtime" = claude ]; then
   else
     note "ok" "role.implementer.model = $im"
   fi
+  prt=$(cfg pane.route.types)
+  pse=$(cfg pane.session.env)
+  if [ -n "$prt" ] && [ -n "$pse" ]; then
+    note "ok" "pane.route.types = $prt (Agent calls to these types are refused while \$$pse is set, given pane.driver and role.implementer)"
+  else
+    note "--" "pane route: off (set pane.route.types and pane.session.env to refuse Agent calls that should start as pane lanes)"
+  fi
   # The session card (docs/role-map.md): on with its size, or off with the switch that turned it off.
   if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ]; then
     card_state=$(python3 -B "$root/scripts/session-card.py" --status 2>/dev/null)
