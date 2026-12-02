@@ -34,6 +34,15 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
   standing in for a structural promise (does not wait, does not block). The hook-latency case under Fixed
   was one.
 
+### Changed
+
+- `assets/prices.json`: a new version `2026-12-02`, effective `2026-12-01T00:00:00Z`, prices `gpt-5.6-sol` at the
+  OpenAI API's standard tier now that OpenAI's pages no longer list its promotional price ($5 input, $0.50 cache read, $30 output per MTok,
+  against $4, $0.40, $20; $10, $1.00, $45 above 272K input tokens), read from OpenAI's pricing and model pages on
+  2026-12-02. Every other model is copied forward unchanged, so no other cost changes; every priced row from 2026-12-01 UTC on
+  carries `price_version` `2026-12-02` (a warehouse that merges on `id` replaces them). The promotion's end is taken as
+  the end of 2026-11-30 UTC, from the pricing page as read on 2026-11-18; the page gave no time zone.
+
 ### Fixed
 
 - `plumb-process-eval` no longer counts the words of a command run inside `playbooks/` (`wc`, `-l`)

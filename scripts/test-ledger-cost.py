@@ -2466,6 +2466,94 @@ def _():
         assert version["id"] == "2026-11-10", (row["model"], version["id"])
 
 
+@case("version 2026-12-02 is last in the file, copies every model of 2026-11-10 unchanged except gpt-5.6-sol, and prices that at the standard $5, $0.50, $30 with a long-context tier of $10, $1.00, $45")
+def _():
+    data = json.loads((PLUGIN / "assets" / "prices.json").read_text(), parse_float=Decimal)
+    assert data["versions"][-1]["id"] == "2026-12-02", "2026-12-02 must stay the last version in the file"
+    versions = {v["id"]: v for v in data["versions"]}
+    old, new = versions["2026-11-10"], versions["2026-12-02"]
+    assert new["effective_from"] == "2026-12-01T00:00:00Z" and new["checked"] == "2026-12-02"
+    assert new["cache_write_multiplier"] == old["cache_write_multiplier"]
+    assert list(new["models"]) == list(old["models"]), "the model list or its order changed"
+    for model in old["models"]:
+        if model != "gpt-5.6-sol":
+            assert new["models"][model] == old["models"][model], f"{model} changed"
+    sol = new["models"]["gpt-5.6-sol"]
+    assert (sol["input"], sol["output"], sol["cache_read"]) == (5, 30, Decimal("0.50"))
+    assert sol["long_context"] == {"threshold_input_tokens": 272000, "input": 10, "output": 45, "cache_read": Decimal("1.00")}
+    assert sol["checked"] == "2026-12-02" and "developers.openai.com/api/docs/pricing" in sol["source"]
+    # the promotional price stays in 2026-11-10, untouched
+    promo = old["models"]["gpt-5.6-sol"]
+    assert (promo["input"], promo["output"], promo["cache_read"]) == (4, 20, Decimal("0.40"))
+    assert promo["long_context"] == {"threshold_input_tokens": 272000, "input": 8, "output": 30, "cache_read": Decimal("0.80")}
+
+
+@case("a gpt-5.6-sol Codex row at 2026-11-30T23:59:59Z is priced at the promotional rates in version 2026-11-10")
+def _():
+    versions = ledger_cost.load_prices()
+    when = "2026-11-30T23:59:59.000Z"
+    # 100K input, 10K output, 50K cache read, 20K 5m cache write (context 170K)
+    sol = record(1, time_=when, model="gpt-5.6-sol", runtime="codex", inp=100_000, out=10_000, cache_read=50_000, w5=20_000, w1=0)
+    cost = ledger_cost.price_request(sol, versions)
+    assert cost == {"input": Decimal("0.4"), "output": Decimal("0.2"), "cache_read": Decimal("0.02"),
+                    "cache_write_5m": Decimal("0.1"), "cache_write_1h": Decimal(0)}, cost
+    assert sum(cost.values()) == Decimal("0.72")       # 0.1*4 + 0.01*20 + 0.05*0.40 + 0.02*4*1.25
+    assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(when))["id"] == "2026-11-10"
+
+
+@case("a gpt-5.6-sol Codex row at 2026-12-01T00:00:00Z is priced at the standard rates, cache write at 1.25x input ($6.25 per MTok), in version 2026-12-02")
+def _():
+    versions = ledger_cost.load_prices()
+    when = "2026-12-01T00:00:00.000Z"
+    sol = record(1, time_=when, model="gpt-5.6-sol", runtime="codex", inp=100_000, out=10_000, cache_read=50_000, w5=20_000, w1=0)
+    cost = ledger_cost.price_request(sol, versions)
+    assert cost == {"input": Decimal("0.5"), "output": Decimal("0.3"), "cache_read": Decimal("0.025"),
+                    "cache_write_5m": Decimal("0.125"), "cache_write_1h": Decimal(0)}, cost
+    assert sum(cost.values()) == Decimal("0.95")       # 0.1*5 + 0.01*30 + 0.05*0.50 + 0.02*5*1.25
+    # 200K 5m cache write alone (context 200K, standard tier) costs 0.2 * $6.25
+    write = record(2, time_=when, model="gpt-5.6-sol", runtime="codex", inp=0, out=0, cache_read=0, w5=200_000, w1=0)
+    assert sum(ledger_cost.price_request(write, versions).values()) == Decimal("0.2") * Decimal("6.25")
+    assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(when))["id"] == "2026-12-02"
+
+
+@case("from 2026-12-01 a gpt-5.6-sol row above 272,000 input + cache tokens takes the long-context rates for the whole request; exactly 272,000 stays standard")
+def _():
+    versions = ledger_cost.load_prices()
+    when = "2026-12-01T06:00:00.000Z"
+    # 200K input + 50K cache read + 22,001 5m cache write = 272,001 > 272,000; 10K output
+    big = record(1, time_=when, model="gpt-5.6-sol", runtime="codex", inp=200_000, out=10_000, cache_read=50_000, w5=22_001, w1=0)
+    cost = ledger_cost.price_request(big, versions)
+    assert sum(cost.values()) == Decimal("2.7750125"), cost    # 0.2*10 + 0.01*45 + 0.05*1.00 + 0.022001*10*1.25
+    # the same shape at exactly 272,000 stays on the standard tier
+    edge = record(2, time_=when, model="gpt-5.6-sol", runtime="codex", inp=200_000, out=10_000, cache_read=50_000, w5=22_000, w1=0)
+    cost = ledger_cost.price_request(edge, versions)
+    assert sum(cost.values()) == Decimal("1.4625"), cost       # 0.2*5 + 0.01*30 + 0.05*0.50 + 0.022*5*1.25
+    for row in (big, edge):
+        assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(row["time"]))["id"] == "2026-12-02"
+
+
+@case("a row of another model costs the same just before and at 2026-12-01T00:00:00Z; only its price_version moves from 2026-11-10 to 2026-12-02")
+def _():
+    versions = ledger_cost.load_prices()
+    before, after = "2026-11-30T23:59:59.000Z", "2026-12-01T00:00:00.000Z"
+    # claude-sonnet-5-5 ($2, $10, $0.10): 100K input, 10K output, 50K cache read, 20K 5m and 10K 1h cache write
+    # = 0.1*2 + 0.01*10 + 0.05*0.10 + 0.02*2*1.25 + 0.01*2*2
+    sonnet = Decimal("0.2") + Decimal("0.1") + Decimal("0.005") + Decimal("0.05") + Decimal("0.04")
+    # gpt-6.2-sol ($2, $10, $0.10): 100K input, 10K output, 50K cache read, 20K 5m cache write
+    # = 0.1*2 + 0.01*10 + 0.05*0.10 + 0.02*2*1.25
+    gpt = Decimal("0.2") + Decimal("0.1") + Decimal("0.005") + Decimal("0.05")
+    for model, runtime, w1, expected in (("claude-sonnet-5-5", "claude", 10_000, sonnet), ("gpt-6.2-sol", "codex", 0, gpt)):
+        rows = [record(i, time_=t, model=model, runtime=runtime, inp=100_000, out=10_000, cache_read=50_000, w5=20_000, w1=w1)
+                for i, t in ((1, before), (2, after))]
+        costs = [sum(ledger_cost.price_request(r, versions).values()) for r in rows]
+        assert costs == [expected, expected], (model, costs)
+        ids = [ledger_cost.version_in_effect(versions, ledger_cost.parse_time(r["time"]))["id"] for r in rows]
+        assert ids == ["2026-11-10", "2026-12-02"], (model, ids)
+        warehouse = [ledger_cost.warehouse_row(r, versions, set()) for r in rows]
+        assert [w["price_version"] for w in warehouse] == ["2026-11-10", "2026-12-02"], (model, warehouse)
+        assert [Decimal(w["cost_usd"]) for w in warehouse] == [expected, expected], (model, warehouse)
+
+
 @case("every subcommand prints usage for --help and exits 0; the doctor ledger block reports capture, the store and the export mode")
 def _():
     for name in ("capture", "export", "prs", "report"):

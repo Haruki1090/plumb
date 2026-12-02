@@ -325,7 +325,11 @@ price from 2026-08-21 did not hold for the whole of 2026-10-30; every model of t
 forward, and Luna's and Sol 5.6's rows before 2026-08-22 stay unknown. `gpt-6.2-sol` ($2 input, $0.10 cache read, $10 output per MTok) and
 `gpt-6.2-astra` ($8, $0.40, $40) are added to version 2026-11-10 (0.27.1) on the same terms (standard
 tier, cache write at 1.25x input, long-context tiers above 272K input tokens): they are new and their
-price has not changed since launch, so no priced row changes.
+price has not changed since launch, so no priced row changes. OpenAI's pages no longer list `gpt-5.6-sol`'s promotional price (read 2026-12-02), so version 2026-12-02,
+effective 2026-12-01T00:00:00Z, copies every model forward and prices it at the standard tier ($5 input, $0.50 cache read,
+$30 output per MTok; $10, $1.00, $45 above 272K input tokens); the end is taken as the end of 2026-11-30 UTC from the pricing
+page as read on 2026-11-18, which stated no time zone, and priced rows of the other models from that moment on carry `price_version`
+`2026-12-02` at an unchanged cost.
 
 ### Store and export
 
