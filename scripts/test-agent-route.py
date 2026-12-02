@@ -10,6 +10,7 @@ case that needs one sets it. No network and no `claude`.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -49,18 +50,21 @@ def config(text: str | None) -> Path:
     return path
 
 
-def run(stdin: str, cfg: Path, hook: Path = HOOK, extra: dict[str, str] | None = None) -> tuple[int, str]:
+def run(stdin: str, cfg: Path, hook: Path = HOOK, extra: dict[str, str] | None = None,
+        timeout: float = 30) -> tuple[int, str]:
     env = {key: value for key, value in os.environ.items() if key not in ("PLUMB_LANE", SESSION_ENV)}
     env.update({"PLUMB_CONFIG": str(cfg), **(extra or {})})
-    out = subprocess.run([sys.executable, str(hook)], input=stdin, capture_output=True, text=True, env=env, timeout=30)
+    out = subprocess.run([sys.executable, str(hook)], input=stdin, capture_output=True, text=True, env=env,
+                         timeout=timeout)
     return out.returncode, out.stdout
 
 
-def call(tool_input, cfg: Path, hook: Path = HOOK, extra: dict[str, str] | None = None) -> tuple[int, str]:
+def call(tool_input, cfg: Path, hook: Path = HOOK, extra: dict[str, str] | None = None,
+         timeout: float = 30) -> tuple[int, str]:
     event = {"hook_event_name": "PreToolUse", "tool_name": "Agent"}
     if tool_input is not None:
         event["tool_input"] = tool_input
-    return run(json.dumps(event), cfg, hook, extra)
+    return run(json.dumps(event), cfg, hook, extra, timeout)
 
 
 def assert_silent(code: int, out: str) -> None:
@@ -417,6 +421,82 @@ def _():
     for prompt in ("pane: skip:", "pane: skip: ", "pane: skip:   \nadd the flag", "pane: skip: \nadd the flag",
                    "please pane: skip: x", "`pane: skip: x`"):
         refusal(call({**WORKER, "prompt": prompt}, pane_config(), extra=INSIDE)[1])
+
+
+@case("a skip line may be led by tabs and spaces")
+def _():
+    assert_falls_through({**WORKER, "prompt": "add the flag\n\t  pane: skip: owner asked"})
+
+
+@case("a skip line inside a fenced or indented example counts as a skip (known, left as is)")
+def _():
+    for prompt in ("This is example input:\n```text\npane: skip: fixture only\n```\nDo not opt out.",
+                   "This is example input:\n\n    pane: skip: fixture only\n\nDo not opt out."):
+        assert_falls_through({**WORKER, "prompt": prompt})
+
+
+BLANK_LINES = {"subagent_type": "Explore", "prompt": "\n" * 100000 + "x"}
+
+
+def printed(specific: dict) -> str:
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **specific}}) + "\n"
+
+
+# The timeout is not a latency promise: the quadratic skip pattern took about 25 s on this input.
+@case("100,000 blank lines, feature off: the exact model update (the 5 s bound guards a 300-fold regression, not latency)")
+def _():
+    code, out = call(BLANK_LINES, config("role.explorer.model = haiku\n"), extra=INSIDE, timeout=5)
+    assert code == 0, code
+    assert out == printed({"updatedInput": {**BLANK_LINES, "model": "haiku"}}), out[:200]
+
+
+@case("100,000 blank lines, listed type: the exact refusal (the 5 s bound guards a 300-fold regression, not latency)")
+def _():
+    code, out = call(BLANK_LINES, pane_config(pane_route_types="Explore"), extra=INSIDE, timeout=5)
+    assert code == 0, code
+    assert out == printed({"permissionDecision": "deny", "permissionDecisionReason": (
+        f"plumb: this session can drive panes (pane.driver = pane-driver, ${SESSION_ENV} is set), "
+        "so Explore work starts as a visible lane, not a subagent. "
+        f"Write the brief to a file and start role.implementer in the task's worktree: {PANE['pane.launch']} "
+        f"Wait: {PANE['pane.wait']} "
+        "Independent pieces get one lane each, in separate worktrees, started in the same reply. "
+        "If a subagent is right here (the owner asked for one, or the work is short and read-only), send the "
+        "call again with a line `pane: skip: <reason>` in the prompt and say the skip in your reply.")}), out[:200]
+
+
+@case("no pane keys: a prompt that carries a skip line gets exactly the base behaviour")
+def _():
+    cfg = config("worker.rules.types = implementer\n")
+    code, out = call(SKIPPED, cfg, extra=INSIDE)
+    assert code == 0, code
+    assert out == printed({"updatedInput": {**SKIPPED, "prompt": f"{MARKER}\n\n{SKIPPED['prompt']}"}}), out
+
+
+def scans(cfg: Path) -> list[str]:
+    """The prompts whose lines the hook, loaded in this process, looked at for a skip line."""
+    spec = importlib.util.spec_from_file_location("agent_route_in_process", HOOK)
+    route = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(route)
+    seen: list[str] = []
+    real = route.has_skip_line
+    route.has_skip_line = lambda prompt: seen.append(prompt) or real(prompt)
+    before = dict(os.environ)
+    os.environ.pop("PLUMB_LANE", None)
+    os.environ.update({"PLUMB_CONFIG": str(cfg), **INSIDE})
+    try:
+        route.pane_refusal("implementer", SKIPPED["prompt"])
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+    return seen
+
+
+@case("the prompt's lines are looked at only when the config says the rule could apply")
+def _():
+    assert scans(config("worker.rules.types = implementer\n")) == []
+    assert scans(pane_config(pane_route_types="Plan")) == []
+    assert scans(pane_config(pane_session_env=None)) == []
+    assert scans(pane_config()) == [SKIPPED["prompt"]]
 
 
 @case("malformed stdin or an odd tool_input with the pane keys set prints nothing and exits 0")

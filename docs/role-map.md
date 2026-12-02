@@ -184,9 +184,11 @@ The hook refuses the call only when all six hold:
    Outside a managed session the subagent route stays open.
 5. `PLUMB_LANE` is unset or empty. **Have the launch command set it in the lane** (`PLUMB_LANE=1`),
    so that a lane's own subagents are not rerouted.
-6. No line of the prompt reads `pane: skip: <reason>` (at the start of the line, leading space
-   allowed, with a reason). **This is the visible skip**: use it when the owner asked for a subagent,
-   or the work is short and read-only, and say the skip in the reply.
+6. No line of the prompt reads `pane: skip: <reason>` (at the start of the line, leading spaces or
+   tabs allowed, with a reason). **This is the visible skip**: use it when the owner asked for a
+   subagent, or the work is short and read-only, and say the skip in the reply. The hook does not
+   parse Markdown, so such a line inside a fenced or indented example in the prompt counts as a skip
+   too.
 
 A refused call gets neither the `Explore` model nor the worker-rules line, since it does not run.
 When any of the six fails, the hook treats the call as it does without these keys: a call that

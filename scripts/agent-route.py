@@ -34,7 +34,8 @@ applied. 1 and 2 can both apply to one call; then one `updatedInput` carries bot
    - pane.driver and role.implementer are both non-empty
    - pane.session.env names an environment variable, and it is non-empty in this hook's environment
    - the environment variable PLUMB_LANE is unset or empty (a lane's own subagents stay as they are)
-   - no line of the prompt starts (leading space allowed) with `pane: skip: ` and a reason
+   - no line of the prompt starts (leading spaces or tabs allowed) with `pane: skip: ` and a reason.
+     Lines are looked at only when everything above holds, and in time linear in the prompt
    Then the call is refused: `permissionDecision` is "deny", and the reason says how to start the
    work as a lane (pane.launch and pane.wait are quoted verbatim) and how to skip visibly.
 
@@ -45,7 +46,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -53,7 +53,7 @@ ALIASES = ("sonnet", "opus", "haiku", "fable")
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.join(os.path.dirname(HERE), "docs", "worker-rules.md")
 MARKER = f"Read {RULES} first; it binds this task."
-PANE_SKIP = re.compile(r"^\s*pane: skip: \S", re.MULTILINE)
+PANE_SKIP = "pane: skip: "
 
 
 def config(key: str) -> str:
@@ -77,12 +77,23 @@ def rules_types() -> set[str]:
     return type_names("worker.rules.types")
 
 
+def has_skip_line(prompt: str) -> bool:
+    """Whether a line, after its leading spaces and tabs, is PANE_SKIP followed by a reason."""
+    for line in prompt.split("\n"):
+        line = line.lstrip(" \t")
+        if line.startswith(PANE_SKIP):
+            reason = line[len(PANE_SKIP):]
+            if reason and not reason[0].isspace():
+                return True
+    return False
+
+
 def pane_refusal(kind, prompt) -> str:
     """Why this call is refused in favour of a pane lane (behaviour 3), or "" when it is not."""
     # What needs no config read comes first.
     if not (isinstance(kind, str) and isinstance(prompt, str)):
         return ""
-    if os.environ.get("PLUMB_LANE") or PANE_SKIP.search(prompt):
+    if os.environ.get("PLUMB_LANE"):
         return ""
     if kind not in type_names("pane.route.types"):
         return ""
@@ -91,7 +102,7 @@ def pane_refusal(kind, prompt) -> str:
         return ""
     driver = config("pane.driver")
     implementer = config("role.implementer")
-    if not (driver and implementer):
+    if not (driver and implementer) or has_skip_line(prompt):
         return ""
     launch = config("pane.launch")
     wait = config("pane.wait")
