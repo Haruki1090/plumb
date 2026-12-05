@@ -61,6 +61,7 @@ Beyond the router, the 26 playbooks and the 25 principles, plumb ships these ski
   list once a verdict names the PR's current head.
   `plumb-run-view` prints where its lanes stand (ledger plus pull request facts) as JSON.
   `plumb-stalled` lists every open pull request by how long it has waited and on whom (read-only).
+  `plumb-pane` prints the state of an agent running in a Rex block, or waits until it is done, blocked, in error or closed.
   `plumb-lane stale` lists running lanes that have gone quiet for longer than that kind of work takes;
   `plumb-pr-watch` gives one pull request's state as a word and an exit code.
 - **`plumb:graph`** — pre-work execution-graph design for goals that are large,

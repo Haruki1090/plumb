@@ -2,6 +2,17 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## Unreleased
+
+### Added
+
+- `plumb-pane` reads and waits on the state of an agent running in a Rex block, since `rex wait` returns
+  only when a process exits and an interactive lane stays open. `plumb-pane status BLOCK...` prints each
+  block's state, kind and message. `plumb-pane wait BLOCK...` returns when a block is `done` (exit 0),
+  `blocked` (10), in `error` (11) or closed (3), and 124 when `--for` runs out; `--fresh` holds `done`,
+  `blocked` and `error` back until the block has been seen `working`. `docs/role-map.md` and the comments in
+  `scripts/plumb-config.sh` show Rex as a pane driver.
+
 ## [0.38.1] - 2026-12-03
 
 ### Changed
