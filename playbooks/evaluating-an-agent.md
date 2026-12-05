@@ -62,6 +62,35 @@ The fix still exists in repository history after the pinned SHA. plumb cannot hi
 The run instruction therefore forbids reading commits, diffs, branches, or tags after the pinned
 SHA. Discard a verdict that cites a later commit; do not score a run whose blind was broken.
 
+## Fix the design before the first run
+
+Scale the design to the change. A mechanical fix needs no evaluation, and a control that cannot change
+the decision is not worth its runs.
+
+**Pilot the control first, then freeze.** Run the unchanged configuration once on the draft items. A
+pilot is exploration: its numbers never enter a scored total. Replace items only where the pilot shows
+they cannot tell apart the outcomes the decision turns on. A control at the top still serves a
+regression check or a cheaper configuration that must match it; a control at the bottom still shows
+an improvement.
+
+Then, before the first scored run, write down and freeze the configurations, the items, the checks
+that grade them, which runs are excluded and why, and the margin the candidate must win by to be
+adopted. A rule chosen after the numbers are in will fit the numbers.
+
+- **A control on the same cells.** Run the unchanged configuration on the same items with the same
+  model. A candidate measured against last month's number measures last month.
+- **An item it should not change.** When the change could make an agent fire or write where it should
+  not, add an item outside its purpose and check that the result stays the same.
+- **Take apart a change with several parts.** Run the smallest subset, or leave one part out per run,
+  so a part that does nothing does not ride along with the part that works.
+- **More than one trial per cell** when chance could flip the verdict. Report the spread, or how many
+  of k passed, and call a gap inside it inconclusive.
+- **Checks before the judge.** The judge scores only what a check cannot. When it compares two
+  outputs, run it twice with the order swapped, count a flip as a tie, and look at whether the winner
+  is simply the longer output.
+- **Count every assigned run.** A run that errored or did not follow the procedure stays in the total
+  before any slice that leaves it out.
+
 ## Run one review per cell
 
 Name a run for the configuration, not for the candidate. Record what varied: depth, judge on or off,
@@ -173,4 +202,4 @@ a regression, not a saving.
 Can you name the configuration running today, its F1, its tokens per review, and the date those two
 numbers were last measured on this corpus? If not, the configuration is a habit, not a decision.
 
-**What you return:** the corpus revision, every run's precision / recall / F1 / tokens per review, the Pareto configurations, the chosen move, the decision-log path, and the next re-run trigger.
+**What you return:** the corpus revision, the design frozen before the first scored run, every run's precision / recall / F1 / tokens per review, the Pareto configurations, the chosen move, the decision-log path, and the next re-run trigger.

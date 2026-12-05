@@ -70,3 +70,5 @@ Lands on `playbooks/perf-issue.md`; for pushing one metric down continuously, as
 ## Also useful
 
 `plumb:recall` rebuilds a topic that spans several sessions, with each thread's state checked against git. `plumb:reflect` proposes what to change after a session and applies nothing until you approve. `plumb:help` answers how to use plumb and never starts the work.
+
+When you are not sure what the thing you are building is called, start recipe 3 with: "Before the options, list the two or three problems this could be, the name practitioners give each, and what would tell them apart." `playbooks/shaping-the-work.md` already asks for that list; saying it gets it first.
