@@ -2,6 +2,16 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## Unreleased
+
+### Changed
+
+- `playbooks/evaluating-an-agent.md` freezes the design before the first run: a control on the same cells,
+  an item the change should not affect, ablation for a change with several parts, a pilot of the control kept
+  out of the scored totals, more than one trial per cell, checks before the judge (with swapped order and a length check), and
+  totals over every assigned run. Taken from pstack 0.15.51; `docs/scope.md` records the reading, and
+  `NOTICE` now records `a19705b`.
+
 ## [0.39.0] - 2026-12-05
 
 ### Added

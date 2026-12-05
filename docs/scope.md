@@ -366,6 +366,21 @@ flagged.
 | `rules/pstack-models.md` (the model rule `setup-pstack` writes, loaded every session) | taken as the session card (*2026-11-28*) | `scripts/session-card.py` is a SessionStart hook that prints the resolved routes and the entry rule, generated each session from the config, so there is no second copy to go stale. pstack's single user-typed entry is not taken: skills stay model-invoked (2026-11-24). See "The session card" in `docs/role-map.md` |
 | Opus-first routing, Fable only on request or after two failed runs (0.15.43) | not taken | Which model runs a role is the owner's configuration (`docs/role-map.md`). The owner routes implementation to lighter models and the judge to another vendor; plumb's escalation rule is the round ceiling in `playbooks/running-a-plan.md` |
 
+## Read again at 0.15.51 (2026-12-06)
+
+**Read at `a19705b` (version 0.15.51; nothing under `pstack/` changed after `aa9d1df`).** 102 files
+under `pstack/` moved since `005d8f6`: 93 in `skills/statechart` and one guide page (the Lean 4 chart,
+mostly its implementation), the two manifests and `README.md` (the version and the new skill's line),
+and five that carry the other three items. The statechart files were read for what they add, not line by line,
+since the skill is not taken.
+
+| Upstream | Decision | Where in plumb, or why not |
+|---|---|---|
+| `no-prose` (new skill: encode what a check can enforce, delete prose that restates a check, prune the rest by a blinded ablation) | not taken as a skill | Its second step is **principle-encode-lessons-in-structure** and `plumb:failure-to-rule` (a failure goes to the layer that stops it, not to more prose). Its third step is the ablation in `playbooks/evaluating-an-agent.md`. A top-down sweep that deletes prose on a measured loss is the "shorter texts" row under 0.15.48: a file is trimmed when it is next edited, on a measured reason, not in a sweep |
+| the Eval playbook's design rules (0.15.51: preregister, a control arm on the same cells, a negative control, ablation for multi-part edits, a pilot for ceiling and floor, `k >= 2` trials, deterministic checks before the judge, swapped order and a length check for pairwise judging, intention-to-treat totals) | taken | `playbooks/evaluating-an-agent.md`, "Fix the design before the first run". plumb already had the blind and the transcript audit; these were the missing half, the design frozen before any number exists |
+| `statechart` also charts a Lean 4 proof | not taken | `statechart` is not taken (above) |
+| `/reframe` recipe in `poteto-help` | taken as one line | `docs/guide/03-recipes.md`, "Also useful": how to ask recipe 3 for the candidate problems first. The behaviour was folded into `playbooks/shaping-the-work.md` at 0.15.48 |
+
 ## When to revisit this
 
 - If `gh` grows a stack watcher, the CI-classification section of `landing-a-stack` can lean
