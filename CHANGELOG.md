@@ -2,6 +2,14 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## Unreleased
+
+### Added
+
+- `plumb-doctor` asks a Rex `pane.driver` whether its server answers (`rex whoami --json`, NG when it fails), says whether the `pane.session.env` variable is set in the shell it runs in, and marks a value that is not a variable name NG.
+- `docs/role-map.md` names Rex's lane label (`rex block rename`) for `plumb:lead`, and says Rex has no alert.
+  `plumb:verify-init` names a terminal block as the drive for a TUI the repository has no driver for.
+
 ## [0.41.1] - 2026-12-15
 
 - Prevent the verification fixture from launching three nested selftest runs through doctor.
