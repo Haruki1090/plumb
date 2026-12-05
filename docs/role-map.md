@@ -221,6 +221,12 @@ session, use foreground execution and record the visibility limitation. Do not a
 unrelated session happens to be focused. Routing configuration selects a driver; it does not authorize
 starting extra agents, publication, or other external actions.
 
+With Rex as the driver, wait on a lane with `plumb-pane wait <block id>`, adding `--fresh` right after
+sending input. Exit 10 means the agent is waiting for the owner and `msg` says what it asks (`kind`,
+when present, says which sort: `permission`, `question` or `auth`); exit 11 means it reports an error,
+and exit 3 that the block is closed. A state is display, not evidence: the lane's report and the ledger
+stay the record.
+
 ### Labels and alerts, when the driver has them
 
 A driver's installed instructions may offer two more things. Use each one only where the

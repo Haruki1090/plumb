@@ -50,6 +50,11 @@
 #   pane.launch             = <line>    how to start role.implementer as a lane through the driver;
 #                                        the refusal prints it verbatim
 #   pane.wait               = <line>    how to wait on lanes; the refusal prints it verbatim
+#                                        With Rex as the driver, for example:
+#                                          pane.driver      = rex
+#                                          pane.session.env = REX_BLOCK
+#                                          pane.launch      = rex run --focus=false --label lane-<item> -c <worktree> --json -- <implementer> "<brief>"
+#                                          pane.wait        = plumb-pane wait <block id>
 #   session.card            = off       print no session card at the start of a session
 #                                        (scripts/session-card.py; on unless `off`;
 #                                        PLUMB_SESSION_CARD=off in the environment does the same)
