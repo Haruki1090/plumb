@@ -1298,6 +1298,68 @@ printf '%s\n' "$out" | grep -q '^  NG   role.judge = codex exec --sandbox read-o
   && ok "doctor marks a logged-out codex judge NG" || ng "doctor codex logged-out line: [$out]"
 eq "doctor exits 1 for a logged-out codex judge" "$code" "1"
 
+# doctor: rex as the pane driver also has to have an answering server; only the exit status of
+# `rex whoami --json` counts. A fake rex stands in, and the real one is never called.
+for server in up down; do
+  mkdir -p "$sandbox_root/rex-$server"
+  { printf '#!/bin/sh\n'
+    printf 'echo "$*" >> "%s"\n' "$sandbox_root/rex-$server/calls"
+    printf '[ "$1 $2" = "whoami --json" ] || exit 2\n'
+    printf 'echo "rex-whoami-stdout"\n'
+    printf 'echo "rex-whoami-stderr" >&2\n'
+    [ "$server" = up ] && printf 'exit 0\n' || printf 'exit 1\n'; } > "$sandbox_root/rex-$server/rex"
+  chmod +x "$sandbox_root/rex-$server/rex"
+done
+# rexdr <up|down> <env arguments...>: doctor with that fake rex first on PATH; sets rx_out and rx_code.
+rexdr() {
+  local server=$1; shift
+  : > "$sandbox_root/rex-$server/calls"
+  rx_out=$(env "$@" HOME="$fresh_home" PATH="$sandbox_root/rex-$server:$sandbox:/usr/bin:/bin:/usr/sbin:/sbin" PLUMB_RUNTIME=claude \
+    PLUMB_IN_SELFTEST=1 PLUMB_CONFIG="$role_cfg" bash "$root/scripts/doctor.sh" "$root" 2>&1); rx_code=$?
+}
+rx_has() { printf '%s\n' "$rx_out" | grep -qxF -- "$1"; }
+printf 'pane.driver = rex\n' > "$role_cfg"
+rexdr up X=1
+rx_has '  ok   pane.driver = rex (server answers)' \
+  && ok "doctor marks an answering rex pane driver ok" || ng "doctor rex up line: [$rx_out]"
+eq "doctor asks the rex pane driver whoami --json once" "$(cat "$sandbox_root/rex-up/calls")" "whoami --json"
+printf '%s\n' "$rx_out" | grep -q 'rex-whoami-' \
+  && ng "doctor printed what rex whoami says: [$rx_out]" || ok "doctor keeps rex whoami output out"
+rexdr down X=1
+rx_has '  NG   pane.driver = rex: the rex server does not answer (rex whoami failed)' \
+  && ok "doctor marks a silent rex server NG" || ng "doctor rex down line: [$rx_out]"
+eq "doctor exits 1 when the rex server does not answer" "$rx_code" "1"
+printf '%s\n' "$rx_out" | grep -q 'rex-whoami-' \
+  && ng "doctor printed what a failing rex whoami says: [$rx_out]" || ok "doctor keeps a failing rex whoami output out"
+printf 'role.bulk = rex run\n' > "$role_cfg"
+rexdr down X=1
+rx_has '  ok   role.bulk = rex run' \
+  && ok "doctor asks no rex server for a role command" || ng "doctor rex role line: [$rx_out]"
+eq "doctor runs no rex for a role command" "$(cat "$sandbox_root/rex-down/calls")" ""
+
+# doctor: the pane route line says whether the managed-session variable is set where doctor runs.
+rx_route='  ok   pane.route.types = implementer (Agent calls to these types are refused while $PLUMB_TEST_PANE_SESSION is set, given pane.driver and role.implementer)'
+printf '%s\n' 'pane.driver = rex' 'role.implementer = claude' 'pane.route.types = implementer' \
+  'pane.session.env = PLUMB_TEST_PANE_SESSION' > "$role_cfg"
+rexdr up -u PLUMB_LANE PLUMB_TEST_PANE_SESSION=block-1
+rx_has "$rx_route — set in this shell, so Agent calls here start as lanes" \
+  && ok "doctor says the pane session variable is set here" || ng "doctor pane route set line: [$rx_out]"
+rexdr up -u PLUMB_LANE -u PLUMB_TEST_PANE_SESSION
+rx_has "$rx_route — not set in this shell, so Agent calls here run as subagents" \
+  && ok "doctor says the pane session variable is not set here" || ng "doctor pane route unset line: [$rx_out]"
+rexdr up PLUMB_LANE=1 PLUMB_TEST_PANE_SESSION=block-1
+rx_has "$rx_route — this shell is a lane (\$PLUMB_LANE is set), so its Agent calls run as subagents" \
+  && ok "doctor says a lane's Agent calls stay subagents" || ng "doctor pane route lane line: [$rx_out]"
+printf '%s\n' 'pane.driver = rex' 'pane.route.types = implementer' 'pane.session.env = PLUMB_TEST_PANE_SESSION' > "$role_cfg"
+rexdr up -u PLUMB_LANE PLUMB_TEST_PANE_SESSION=block-1
+rx_has "$rx_route — set in this shell, but pane.driver or role.implementer is unset, so Agent calls here run as subagents" \
+  && ok "doctor says the route needs role.implementer too" || ng "doctor pane route no implementer line: [$rx_out]"
+printf '%s\n' 'pane.route.types = implementer' 'pane.session.env = 1-not-a-name' > "$role_cfg"
+rexdr up X=1
+rx_has '  NG   pane.session.env = 1-not-a-name is not an environment variable name (letters, digits and _, not starting with a digit)' \
+  && ok "doctor marks an invalid pane session variable name NG" || ng "doctor pane route bad name line: [$rx_out]"
+eq "doctor exits 1 for an invalid pane session variable name" "$rx_code" "1"
+
 # doctor: the contract block. Absent, partial, full, invalid, a command that does not resolve, and a
 # Python without tomllib (blocked with a shadowing tomllib.py on PYTHONPATH, no product flag).
 if command -v python3 >/dev/null 2>&1; then

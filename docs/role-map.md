@@ -225,7 +225,9 @@ With Rex as the driver, wait on a lane with `plumb-pane wait <block id>`, adding
 sending input. Exit 10 means the agent is waiting for the owner and `msg` says what it asks (`kind`,
 when present, says which sort: `permission`, `question` or `auth`); exit 11 means it reports an error,
 and exit 3 that the block is closed. A state is display, not evidence: the lane's report and the ledger
-stay the record.
+stay the record. Rex has a label and no alert (below): the label is `rex block rename <block id>
+"<item>: <state>"`; an agent waiting on the owner already shows `blocked` in Rex, and the reply carries
+the ask.
 
 ### Labels and alerts, when the driver has them
 

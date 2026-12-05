@@ -104,7 +104,7 @@ for k in $keys; do
       && note "--" "$k: unset (a subagent stands in)" \
       || note "--" "$k: unset (the main session stands in)"
   else
-    # The value is a command line (`codex exec`, `herdr run`); only its first word has to be on PATH.
+    # The value is a command line (`codex exec`, `rex run`); only its first word has to be on PATH.
     set -f; set -- $v; set +f
     if ! command -v "$1" >/dev/null 2>&1; then
       bad "$k = $v is configured but $1 is not on PATH"
@@ -117,6 +117,16 @@ for k in $keys; do
             note "ok" "$k = $v (logged in)"
           else
             bad "$k = $v: $1 is not logged in (run: codex login --device-auth)"
+          fi ;;
+        rex|*/rex)
+          # As the pane driver, a resolving rex whose server is down opens no lane. Only the exit
+          # status is used. A role command that starts with rex is not asked.
+          if [ "$k" != pane.driver ]; then
+            note "ok" "$k = $v"
+          elif bounded 10 "$1" whoami --json >/dev/null 2>&1; then
+            note "ok" "$k = $v (server answers)"
+          else
+            bad "$k = $v: the rex server does not answer (rex whoami failed)"
           fi ;;
         *) note "ok" "$k = $v" ;;
       esac
@@ -142,7 +152,23 @@ if [ "$runtime" = claude ]; then
   prt=$(cfg pane.route.types)
   pse=$(cfg pane.session.env)
   if [ -n "$prt" ] && [ -n "$pse" ]; then
-    note "ok" "pane.route.types = $prt (Agent calls to these types are refused while \$$pse is set, given pane.driver and role.implementer)"
+    if [[ $pse =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      # printenv, not ${!pse}: the hook reads the environment, and a shell variable of this script
+      # that happens to share the name must not count.
+      # The same conditions as pane_refusal in agent-route.py, in its order.
+      if [ -n "$(printenv PLUMB_LANE)" ]; then
+        here="this shell is a lane (\$PLUMB_LANE is set), so its Agent calls run as subagents"
+      elif [ -z "$(printenv "$pse")" ]; then
+        here="not set in this shell, so Agent calls here run as subagents"
+      elif [ -z "$(cfg pane.driver)" ] || [ -z "$(cfg role.implementer)" ]; then
+        here="set in this shell, but pane.driver or role.implementer is unset, so Agent calls here run as subagents"
+      else
+        here="set in this shell, so Agent calls here start as lanes"
+      fi
+      note "ok" "pane.route.types = $prt (Agent calls to these types are refused while \$$pse is set, given pane.driver and role.implementer) — $here"
+    else
+      bad "pane.session.env = $pse is not an environment variable name (letters, digits and _, not starting with a digit)"
+    fi
   else
     note "--" "pane route: off (set pane.route.types and pane.session.env to refuse Agent calls that should start as pane lanes)"
   fi
