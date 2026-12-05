@@ -81,6 +81,12 @@ accepted cost of the move.
 - `scripts/doctor.sh`: when `pane.driver = rex`, check `rex whoami` answers and say whether
   `$REX_BLOCK` is set in this shell.
 
+Done 2026-12-06: the owner's instructions use `rex-role` (personal tooling, `~/.local/bin`);
+`plumb:lead` needs no code, since the pane route and `plumb-pane wait` already carry its lanes, and
+`docs/role-map.md` now names the Rex label (`rex block rename`, measured: the block's `label` changes)
+and says Rex has no alert; `plumb:verify-init` names a terminal block as a TUI drive; `scripts/doctor.sh`
+checks both items above.
+
 ### Phase 4: the Herdr mods, only if still wanted
 
 The plumb-trail panel and the PR-watch mod run in the Herdr app. Rebuild on Rex (`init.lua` actions,
