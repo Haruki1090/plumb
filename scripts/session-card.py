@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""SessionStart hook: print plumb's session card into the main session's context.
+"""SessionStart and UserPromptSubmit hook: print plumb's session card or per-turn entry reminder.
 
-    python3 scripts/session-card.py            # hook mode: one JSON object on stdout
+    python3 scripts/session-card.py            # SessionStart hook: one JSON object on stdout
+    python3 scripts/session-card.py --remind   # UserPromptSubmit hook: one-line entry reminder JSON
     python3 scripts/session-card.py --text     # the card as plain text
     python3 scripts/session-card.py --status   # "on (N bytes)" or "off (<switch>)"
 
@@ -33,6 +34,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ALIASES = ("sonnet", "opus", "haiku", "fable")
 DEFAULT_CONFIG = "~/.claude/plumb/config"
+REMINDER = (
+    "plumb: a new task, or work grown past an earlier skip? Write `playbook: <file>` and open it. Status or "
+    "next action: `plumb:catch-up`, not a skip. `playbook: skip: <reason>` only for a one-line change, "
+    "non-engineering work, or a repo-owned procedure. Otherwise continue the current task."
+)
 
 
 def load_route():
@@ -168,6 +174,13 @@ def main(argv: list[str]) -> int:
             sys.stdout.write(build(route))
             return 0
         if os.environ.get("PLUMB_LANE"):
+            return 0
+        if "--remind" in argv:
+            first = str(json.load(sys.stdin).get("prompt", "")).split("\n", 1)[0]
+            if "worker-rules.md" in first or first.lstrip().startswith("# Lane "):
+                return 0
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                                      "additionalContext": REMINDER}}))
             return 0
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                                   "additionalContext": build(route)}}))

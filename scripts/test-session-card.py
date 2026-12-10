@@ -52,10 +52,10 @@ def config(text: str | None) -> Path:
     return path
 
 
-def run3(cfg: Path, *args: str, env: dict[str, str] | None = None) -> tuple[int, str, str]:
+def run3(cfg: Path, *args: str, env: dict[str, str] | None = None, stdin: str = "{}") -> tuple[int, str, str]:
     full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE")}
     full.update({"PLUMB_CONFIG": str(cfg), **(env or {})})
-    out = subprocess.run([sys.executable, str(CARD), *args], input="{}", capture_output=True, text=True,
+    out = subprocess.run([sys.executable, str(CARD), *args], input=stdin, capture_output=True, text=True,
                          env=full, timeout=30)
     return out.returncode, out.stdout, out.stderr
 
@@ -244,6 +244,51 @@ def _():
     assert text(FIXTURE, PLUMB_LANE="1").startswith("plumb session card")
     code, out = run(FIXTURE, env={"PLUMB_LANE": ""})
     assert code == 0 and json.loads(out)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+
+
+@case("--remind: one JSON line, UserPromptSubmit event, reminder under 300 bytes naming playbook and catch-up")
+def _():
+    code, out, _ = run3(FIXTURE, "--remind", stdin=json.dumps({"prompt": "now fix the failing tests"}))
+    assert code == 0 and out.count("\n") == 1, (code, out)
+    body = json.loads(out)["hookSpecificOutput"]
+    assert body["hookEventName"] == "UserPromptSubmit", body
+    msg = body["additionalContext"]
+    assert len(msg.encode("utf-8")) <= 300, len(msg.encode("utf-8"))
+    assert "playbook: <file>" in msg and "`plumb:catch-up`, not a skip" in msg and "Otherwise continue the current task." in msg, msg
+
+
+@case("--remind: suppressed by off switches, PLUMB_LANE, unreadable config, and brief prompts on line 1")
+def _():
+    for args, env in ((FIXTURE, {"PLUMB_SESSION_CARD": "off"}),
+                      (config("session.card = off\n"), {}),
+                      (FIXTURE, {"PLUMB_LANE": "1"})):
+        assert run3(args, "--remind", env=env, stdin=json.dumps({"prompt": "fix bug"}))[:2] == (0, ""), (args, env)
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        unreadable = config("role.judge = judge-cli\n")
+        unreadable.chmod(0o000)
+        try:
+            assert run3(unreadable, "--remind", stdin=json.dumps({"prompt": "fix bug"}))[:2] == (0, "")
+        finally:
+            unreadable.chmod(0o600)
+    for prompt in ("Read /p/docs/worker-rules.md first; it binds this task.\n\nFix x",
+                   "# Lane 2: fix parser\n\n## Range"):
+        assert run3(FIXTURE, "--remind", stdin=json.dumps({"prompt": prompt}))[:2] == (0, ""), prompt
+    code, out, _ = run3(FIXTURE, "--remind", stdin=json.dumps({"prompt": "edit docs\nmentions worker-rules.md on line 2"}))
+    assert code == 0 and json.loads(out)["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit", out
+    for raw in ("not json {", "", "[]"):
+        assert run3(FIXTURE, "--remind", stdin=raw)[:2] == (0, ""), raw
+
+
+@case("hooks.json wires UserPromptSubmit to session-card.py --remind || true and never fails when script is missing")
+def _():
+    data = json.loads((HERE.parent / "hooks" / "hooks.json").read_text())
+    command = data["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
+    assert command == 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session-card.py" --remind || true', command
+    missing = ROOT / "no-such-plugin-root"
+    assert not missing.exists()
+    out = subprocess.run(["bash", "-c", command.replace("${CLAUDE_PLUGIN_ROOT}", str(missing))],
+                         input=json.dumps({"prompt": "hi"}), capture_output=True, text=True, timeout=30)
+    assert (out.returncode, out.stdout) == (0, ""), (out.returncode, out.stdout, out.stderr)
 
 
 if FAILED:

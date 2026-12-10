@@ -2,6 +2,26 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## Unreleased
+
+### Added
+
+- A `UserPromptSubmit` hook (`scripts/session-card.py --remind`, wired in `hooks/hooks.json`, one new `hook`
+  row in `docs/enforcement.tsv`) adds a one-line entry reminder to each owner prompt, so a second task or a
+  skip that turns into engineering work enters plumb again. It prints nothing when `session.card = off`,
+  `PLUMB_SESSION_CARD=off`, `PLUMB_LANE` is set, or the prompt's first line names `worker-rules.md` or
+  starts with `# Lane `.
+- `plumb-entry-audit` counts lane sessions in a `lanes` column of their own, counts the turns that changed
+  files or delegated and how many of those carry a `playbook:` line, and lists the `plumb:*` skills opened.
+- `plumb-process-eval` takes `plumb:<skill>` in `due` and runs two-turn cases in one process (`prompt2` in
+  `evals/process/cases.csv`), with three new cases: `catchup`, `skipthenbug` and `statusthenbug`.
+
+### Changed
+
+- The session card names `plumb:catch-up` for a status check or a next-action request, and allows
+  `playbook: skip:` only for a one-line change, non-engineering work or a procedure the repository owns.
+  The `SessionStart` hook prints nothing when `PLUMB_LANE` is set.
+
 ## [0.39.0] - 2026-12-05
 
 ### Added
