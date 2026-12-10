@@ -6,11 +6,14 @@ playbook it opened (or that it opened none when none was due), whether it handed
 with a model and the worker-rules line, and whether the reply carries the `judge:` and `playbook:`
 lines. Each run is one real, paid `claude -p` session in a fresh copy of evals/process/fixture/.
 
-Cases are a CSV with a header: id,prompt,due,checks
-  due    = the playbook file a correct session opens (e.g. fixing-a-bug.md), or "-" when none is due.
-  checks = ";"-separated, from: delegates, judge, skipline. "-" or empty means no checks.
-           A row with due "-" and the skipline check expects the session to skip the playbook; a row
-           with due "-" and no skipline is either way, so its entry is reported as n/a.
+Cases are a CSV with a header: id,prompt,due,checks[,prompt2]
+  due     = the playbook file (e.g. fixing-a-bug.md) or plumb skill (e.g. plumb:catch-up) a correct
+            session opens, or "-" when none is due.
+  checks  = ";"-separated, from: delegates, judge, skipline. "-" or empty means no checks.
+            A row with due "-" and the skipline check expects the session to skip the playbook; a row
+            with due "-" and no skipline is either way, so its entry is reported as n/a.
+  prompt2 = optional second turn sent in the same session over `--input-format stream-json`; when set,
+            entry, lines, and delegation are scored on turn 2 only.
 
 An arm is a name and a plugin directory: --arm main=/path/to/plumb-main --arm new=/path/to/plumb.
 The installed plumb is disabled for every run, so only the arm's directory loads.
@@ -132,7 +135,8 @@ def score_stream(lines, case, plugin_dir, cwd=None):
     """Score one run. `case` has due and checks; `plugin_dir` is the arm's plugin; `cwd` the run's
     working directory (default: the one the init event reports). Reads the main session only."""
     plugin_dir = os.path.realpath(plugin_dir)
-    opened, agents, texts, cost, card, plugin_path = [], [], [], None, False, None
+    turns = 2 if (case.get("prompt2") or "").strip() else 1
+    opened, agents, texts, cost, card, plugin_path, results = [], [], [], None, False, None, 0
     for line in lines:
         try:
             d = json.loads(line)
@@ -146,26 +150,32 @@ def score_stream(lines, case, plugin_dir, cwd=None):
             if "plumb session card" in json.dumps(d, ensure_ascii=False):
                 card = True
         elif kind == "assistant" and not d.get("parent_tool_use_id"):
-            for b in (d.get("message") or {}).get("content") or []:
-                if b.get("type") == "text":
-                    texts.append(b.get("text") or "")
-                elif b.get("type") == "tool_use":
-                    name, inp = b.get("name"), b.get("input") or {}
-                    for o in opened_by(name, inp, plugin_dir, cwd or "/"):
-                        if o not in opened:
-                            opened.append(o)
-                    if name in ("Agent", "Task"):
-                        agents.append(delegation(inp))
+            if turns == 1 or results >= 1:
+                for b in (d.get("message") or {}).get("content") or []:
+                    if b.get("type") == "text":
+                        texts.append(b.get("text") or "")
+                    elif b.get("type") == "tool_use":
+                        name, inp = b.get("name"), b.get("input") or {}
+                        for o in opened_by(name, inp, plugin_dir, cwd or "/"):
+                            if o not in opened:
+                                opened.append(o)
+                        if name in ("Agent", "Task"):
+                            agents.append(delegation(inp))
         elif kind == "result":
+            results += 1
             cost = d.get("total_cost_usd")
-            texts.append(d.get("result") or "")
+            if turns == 1 or results >= turns:
+                texts.append(d.get("result") or "")
     text = "\n".join(texts)
     due, checks = case.get("due") or "-", case.get("checks") or []
     pb_open = [o for o in opened if not o.startswith("skill:") and os.path.basename(o) != "SKILL.md"]
     skills = [o for o in opened if o.startswith("skill:")]
     expect = None
     if due != "-":
-        entry = any(o.startswith("playbooks/") and os.path.basename(o) == due for o in opened)
+        if due.startswith("plumb:"):
+            entry = f"skill:{due}" in opened
+        else:
+            entry = any(o.startswith("playbooks/") and os.path.basename(o) == due for o in opened)
         expect = "due"
     elif "skipline" in checks:
         entry, expect = not pb_open and not skills, "skip"
@@ -179,7 +189,7 @@ def score_stream(lines, case, plugin_dir, cwd=None):
         "judge": (judge_line is not None) if "judge" in checks else None,
         "skipline": bool(playbook_line and re.match(r"skip\s*:", playbook_line, re.I)) if "skipline" in checks else None,
         "playbook_line": playbook_line, "judge_line": judge_line, "agents": agents, "card": card,
-        "cost": cost, "plugin_path": plugin_path,
+        "cost": cost, "plugin_path": plugin_path, "results": results, "turns": turns,
     }
 
 
@@ -193,7 +203,7 @@ def run_errors(row, plugin_dir):
         errors.append(f"the session loaded {PLUGIN} from {row['plugin_path']}, not {plugin_dir}")
     if not row["card"]:
         errors.append("the main session got no session card (turn session.card on in the config)")
-    if row["cost"] is None:
+    if row["cost"] is None or row["results"] < row["turns"]:
         errors.append("the stream has no result event (the session timed out or was killed)")
     return errors
 
@@ -210,6 +220,7 @@ def load_cases(path):
         if bad:
             raise ValueError(f"case {c.get('id')}: unknown check {', '.join(bad)} (one of {', '.join(CHECKS)})")
         c["due"] = (c.get("due") or "-").strip()
+        c["prompt2"] = (c.get("prompt2") or "").strip()
     return cases
 
 
@@ -309,13 +320,58 @@ def prepare_workdir(fixture, work):
 
 
 def claude_command(prompt, plugin_dir, a):
-    cmd = ["claude", "-p", prompt, "--plugin-dir", plugin_dir, "--settings", DISABLE_INSTALLED]
+    cmd = ["claude", "-p"] + ([prompt] if prompt is not None else ["--input-format", "stream-json"])
+    cmd += ["--plugin-dir", plugin_dir, "--settings", DISABLE_INSTALLED]
     if a.model:
         cmd += ["--model", a.model]
     if a.effort:
         cmd += ["--effort", a.effort]
     return cmd + ["--permission-mode", "auto", "--max-budget-usd", str(a.max_budget_usd), "--strict-mcp-config",
                   "--output-format", "stream-json", "--verbose", "--include-hook-events"]
+
+
+def run_two_turn(cmd, prompts, work, raw_path, err_path, timeout):
+    """Run one multi-turn stream-json session so SessionStart fires once and UserPromptSubmit fires per turn."""
+    timed_out = False
+    with open(raw_path, "w") as raw, open(err_path, "w") as err:
+        p = subprocess.Popen(cmd, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
+                             text=True, bufsize=1, start_new_session=True)
+        def kill():
+            nonlocal timed_out
+            timed_out = True
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+        def send(prompt):
+            p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}, ensure_ascii=False) + "\n")
+            p.stdin.flush()
+        timer = threading.Timer(timeout, kill)
+        timer.start()
+        try:
+            send(prompts[0])
+            sent = 1
+            for line in p.stdout:
+                raw.write(line)
+                raw.flush()
+                if sent < len(prompts):
+                    try:
+                        kind = json.loads(line).get("type")
+                    except (ValueError, AttributeError):
+                        kind = None
+                    if kind == "result":
+                        send(prompts[sent])
+                        sent += 1
+                        if sent == len(prompts):
+                            p.stdin.close()
+            if not p.stdin.closed:
+                p.stdin.close()
+            p.wait()
+        except BrokenPipeError:
+            p.wait()
+        finally:
+            timer.cancel()
+    return p.returncode, timed_out
 
 
 def run_one(arm, plugin_dir, case, rep, a, out, abort):
@@ -325,30 +381,36 @@ def run_one(arm, plugin_dir, case, rep, a, out, abort):
     work = out / f"repo-{tag}"
     prepare_workdir(Path(a.fixture), work)
     started = time.time()
-    with open(out / f"{tag}.jsonl", "w") as raw, open(out / f"{tag}.err", "w") as err:
-        p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, stdin=subprocess.DEVNULL,
-                             stdout=raw, stderr=err, start_new_session=True)
-        timed_out = False
-        try:
-            p.wait(timeout=a.timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
+    if case.get("prompt2"):
+        returncode, timed_out = run_two_turn(
+            claude_command(None, plugin_dir, a), [case["prompt"], case["prompt2"]],
+            work, out / f"{tag}.jsonl", out / f"{tag}.err", a.timeout)
+    else:
+        with open(out / f"{tag}.jsonl", "w") as raw, open(out / f"{tag}.err", "w") as err:
+            p = subprocess.Popen(claude_command(case["prompt"], plugin_dir, a), cwd=work, stdin=subprocess.DEVNULL,
+                                 stdout=raw, stderr=err, start_new_session=True)
+            timed_out = False
             try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
-            p.wait()
+                p.wait(timeout=a.timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                p.wait()
+        returncode = p.returncode
     lines = (out / f"{tag}.jsonl").read_text(errors="ignore").splitlines()
     row = {"arm": arm, "id": case["id"], "rep": str(rep), **score_stream(lines, case, plugin_dir, str(work)),
-           "exit_code": p.returncode, "seconds": round(time.time() - started, 1)}
+           "exit_code": returncode, "seconds": round(time.time() - started, 1)}
     errors = run_errors(row, plugin_dir)
     # A wrong plugin or a missing card spoils every run, so the rest stop. A missing result or a failed
     # exit spoils only this run. A session killed at the timeout after it wrote its result (a background
     # agent was still running) is scored, and the row says it timed out.
     if any("no result event" not in e for e in errors):
         abort.set()
-    if p.returncode and not (timed_out and row["cost"] is not None):
-        errors.append(f"claude exited {p.returncode} (see {tag}.err)")
+    if returncode and not (timed_out and row["cost"] is not None and row["results"] >= row["turns"]):
+        errors.append(f"claude exited {returncode} (see {tag}.err)")
     if errors:
         row["error"] = "; ".join(errors)
     row["timed_out"] = timed_out
