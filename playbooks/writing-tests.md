@@ -90,7 +90,7 @@ If it does not, whoever reads it later receives nothing but the fact that it fai
 ## 6. Break something before you finish
 
 **Break one place in the production code in your head and say which test fails.**
-If nothing fails, that place is not protected.
+If nothing fails, that place is not protected. When the repository configures a `mutation` gate (`plumb-gates run mutation`), run it on critical core or validation modules instead of guessing by hand.
 
 - Change a constant or an argument to another value
 - Invert a branch

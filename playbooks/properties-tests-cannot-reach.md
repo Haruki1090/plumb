@@ -35,8 +35,9 @@ promise; sharpen it before you pick a tool.
 | The promise is about | Tool |
 |---|---|
 | An input space (parsing, ranges, encodings, round trips) | Property-based or generated tests |
-| Interleavings or a state machine | A model checker, or an exhaustive enumeration of a small scope (every ordering of N events over M actors) |
-| Timing and failure (crashes, timeouts, partial writes) | A stress harness with fault injection |
+| Two implementations that must agree (e.g. TypeScript and Swift, server and client) | Randomized differential tests from a seeded generator plus shared wire-contract vectors |
+| Interleavings or a state machine | A model checker, or an exhaustive BFS/DFS enumeration of a small scope (every ordering of N events over M actors) |
+| Timing and failure (crashes, timeouts, partial writes, retries) | Deterministic simulation testing (seeded PRNG + virtual clock + fault injection) with seed replay |
 | An invalid state that can be made impossible | A type-level encoding (**principle-type-system-discipline**) |
 
 **Use what the repository's ecosystem already carries.** If the project has a generator library or a

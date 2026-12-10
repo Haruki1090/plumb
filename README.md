@@ -12,9 +12,9 @@ judgment pass leaves a visible `skip: <reason>` line.
 
 ## What it adds
 
-plumb is self-contained: 26 playbooks covering the whole arc of a unit of work —
+plumb is self-contained: 27 playbooks covering the whole arc of a unit of work —
 shaping it, planning it, running the plan task by task, fixing what breaks,
-writing the tests, and landing the result. It depends on no other plugin.
+writing the tests, hardening deterministic gates, and landing the result. It depends on no other plugin.
 
 - **Visible skip.** Non-trivial plumb work keeps one visible todo line for the
   judgment pass. That line closes one of two ways: the configured independent
@@ -44,7 +44,7 @@ writing the tests, and landing the result. It depends on no other plugin.
 
 ## What's bundled
 
-Beyond the router, the 26 playbooks and the 25 principles, plumb ships these skills
+Beyond the router, the 27 playbooks and the 25 principles, plumb ships these skills
 (all called under the `plumb:` namespace) and their supporting agents:
 
 - **`plumb:pr-review`** — adversarial PR review: cross-checks the PR body against

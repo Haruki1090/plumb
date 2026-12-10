@@ -51,6 +51,7 @@ Playbooks name principles; read a named principle in full when you apply it.
 | **Land those steps, one task at a time** | `playbooks/running-a-plan.md` |
 | Write tests, or repair existing ones | `playbooks/writing-tests.md` |
 | Establish a promise tests cannot reach: an ordering, an invariant over every state, a protocol, a whole input space | `playbooks/properties-tests-cannot-reach.md` |
+| Push agent judgment into deterministic checks across a repository (types, boundaries, dead code, properties, models, simulation, `.plumb/project.toml`) | `playbooks/hardening-a-repo.md` |
 | Buy a design decision with an implementation you throw away | `playbooks/prototype.md` |
 | Hand independent work out to parallel roles | `playbooks/fan-out.md` |
 | Call a tool that needs several calls per answer, or the same call over many items | `playbooks/batching-chatty-tools.md` |
@@ -101,7 +102,9 @@ Playbooks name principles; read a named principle in full when you apply it.
 | What changed upstream since the commit NOTICE records, and which upstream items have no recorded decision | `plumb-upstream-diff`; the decisions are in `docs/scope.md` |
 | Which rules a check, a hook or a command holds, and which rest on prose alone | `plumb-enforcement`; a new hard rule gets a row in `docs/enforcement.tsv` in the same change |
 | Whether a sidecar agent file fell behind its `agents/*.md` source | `plumb-sidecar-agents-check` |
-| Read the repository's project contract (rework authors, verify commands, ledger classes) | `plumb-project`; the schema and the CI wiring are in `docs/project-contract.md` |
+| Read the repository's project contract (rework authors, verify commands, ledger classes, gates, boundaries) | `plumb-project`; the schema and the CI wiring are in `docs/project-contract.md` |
+| List or run the repository's deterministic gates (`fast`, `full`, `static`, `model`, `diff`, `mutation`) | `plumb-gates` |
+| Check import, package, and leak boundaries declared in `.plumb/project.toml` | `plumb-boundaries` |
 | Check the `Fixes-PR:` line of a pull request body | `plumb-check-fixes` |
 | Which changes landed, which were fixed later (rework rate), and what each task cost | `plumb-ledger`; records, store and coverage are in `docs/ledger.md` |
 | The weekly look back: rework, cost, failures, and at most three changes | `plumb:retro` |

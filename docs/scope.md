@@ -366,6 +366,18 @@ flagged.
 | `rules/pstack-models.md` (the model rule `setup-pstack` writes, loaded every session) | taken as the session card (*2026-11-28*) | `scripts/session-card.py` is a SessionStart hook that prints the resolved routes and the entry rule, generated each session from the config, so there is no second copy to go stale. pstack's single user-typed entry is not taken: skills stay model-invoked (2026-11-24). See "The session card" in `docs/role-map.md` |
 | Opus-first routing, Fable only on request or after two failed runs (0.15.43) | not taken | Which model runs a role is the owner's configuration (`docs/role-map.md`). The owner routes implementation to lighter models and the judge to another vendor; plumb's escalation rule is the round ceiling in `playbooks/running-a-plan.md` |
 
+## Read again at d618077 (2026-12-11)
+
+Upstream added one new skill (`no-prose`), expanded `statechart` with a Lean 4 proof-trust
+pipeline, and tightened blinding and bias controls in `eval.md`.
+
+| Upstream | Decision | Where in plumb, or why not |
+|---|---|---|
+| `no-prose` | folded into `playbooks/hardening-a-repo.md` and `playbooks/evaluating-an-agent.md` | Top-down prose audit (claim classification, delete-after-encode without duplicate prose, safety rail on unverified operational/security rules, and 3-arm blinded ablation) lives in step 5 of `playbooks/hardening-a-repo.md` instead of adding a new skill against rule 16's description budget |
+| `statechart` Lean 4 proof-trust pipeline | not taken | Same reason as `statechart` above: a Lean 4 / TLA+ toolchain plumb does not carry. Language-neutral bounded model checking and mutation verification stay in `playbooks/properties-tests-cannot-reach.md` |
+| `eval.md` pairwise A/B swap, verbosity bias, intention-to-treat | folded into `playbooks/evaluating-an-agent.md` | Added directly to the blinding and scoring rules |
+| actionable lint error hints (`correct`, `no-prose`) | taken as optional `hint` on `[[boundaries.rule]]` | `plumb-boundaries` prints the replacement file, type, or API beside each finding |
+
 ## When to revisit this
 
 - If `gh` grows a stack watcher, the CI-classification section of `landing-a-stack` can lean
