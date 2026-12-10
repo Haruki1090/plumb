@@ -105,6 +105,7 @@ Playbooks name principles; read a named principle in full when you apply it.
 | Read the repository's project contract (rework authors, verify commands, ledger classes, gates, boundaries) | `plumb-project`; the schema and the CI wiring are in `docs/project-contract.md` |
 | List or run the repository's deterministic gates (`fast`, `full`, `static`, `model`, `diff`, `mutation`) | `plumb-gates` |
 | Check import, package, and leak boundaries declared in `.plumb/project.toml` | `plumb-boundaries` |
+| Check whether a clean rebase kept the exact verified patch (`git patch-id --stable`) | `plumb-patch-id` |
 | Check the `Fixes-PR:` line of a pull request body | `plumb-check-fixes` |
 | Which changes landed, which were fixed later (rework rate), and what each task cost | `plumb-ledger`; records, store and coverage are in `docs/ledger.md` |
 | The weekly look back: rework, cost, failures, and at most three changes | `plumb:retro` |

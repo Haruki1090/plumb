@@ -71,7 +71,7 @@ steps, widen the boundary by one.
 Put it next to the check, in a header comment or a short file beside it, not in a chat or a PR body.
 
 - **Which code it covers**: the files and functions the model stands for.
-- **The commit it was last confirmed in sync with.**
+- **The commit it was last confirmed in sync with** (`sync_commit`). Before trusting a passing run after later changes, diff `git diff <sync_commit>..HEAD -- <covered_files>` to separate *in sync* from *drifted* or *bug*; advance `sync_commit` only after confirming the model describes the new code and re-running the step-5 mutation proof.
 - **What it does not cover.** The scope you cut, the actors you left out. This line is the one that
   stops the next reader from trusting it past its reach.
 

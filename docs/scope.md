@@ -377,6 +377,10 @@ pipeline, and tightened blinding and bias controls in `eval.md`.
 | `statechart` Lean 4 proof-trust pipeline | not taken | Same reason as `statechart` above: a Lean 4 / TLA+ toolchain plumb does not carry. Language-neutral bounded model checking and mutation verification stay in `playbooks/properties-tests-cannot-reach.md` |
 | `eval.md` pairwise A/B swap, verbosity bias, intention-to-treat | folded into `playbooks/evaluating-an-agent.md` | Added directly to the blinding and scoring rules |
 | actionable lint error hints (`correct`, `no-prose`) | taken as optional `hint` on `[[boundaries.rule]]` | `plumb-boundaries` prints the replacement file, type, or API beside each finding |
+| compile-time negative type tests & positive proof witnesses (`watch-pr/types.compile.ts`, `policy.ts`) | folded into `principles/type-system-discipline.md` and `playbooks/hardening-a-repo.md` | Language-neutral guidance: pin illegal states with negative compile tests and carry proof witnesses inside ready/verdict types |
+| suppression-audit & foreign-vs-own-code comment split (`agents/comment-sicko.md`) | folded into `playbooks/hardening-a-repo.md` | Enforced via `[code_policy]` patterns + time-boxed exceptions instead of a separate reviewer agent |
+| `git patch-id` verdict survival (`shipping.md`, `autopilot-stack.md`) | elevated to `plumb-patch-id` command | Replaces manual shell pipes in `playbooks/landing-a-stack.md` with one deterministic exit-coded check |
+| formal-verification `sync_commit` drift check (`maintain-formal-verification-skill`) & live-pass 3 invariants (`maintain-verification-skill`) | folded into `playbooks/properties-tests-cannot-reach.md` and `skills/verify/SKILL.md` | Explicit `git diff <sync_commit>..HEAD` drift audit and doctor/evidence/residue live-pass invariants |
 
 ## When to revisit this
 

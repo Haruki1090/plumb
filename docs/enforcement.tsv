@@ -99,3 +99,4 @@ Each owner prompt receives a one-line entry reminder for a new task or post-skip
 The session card, with the plugin root as a fixed token, stays within its byte cap.	scripts/check-harness.sh	check	check-harness rule 17
 A repository's deterministic gate commands are listed and executed from its validated contract.	docs/project-contract.md#Deterministic gates	command	plumb-gates
 A repository's import and leak boundaries are checked against its validated contract.	docs/project-contract.md#Architecture and leak boundaries	command	plumb-boundaries
+A rebased head's patch-id is compared against the verified patch-id before carrying a verdict forward.	playbooks/landing-a-stack.md#3. Before you land	command	plumb-patch-id

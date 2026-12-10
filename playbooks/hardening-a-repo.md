@@ -20,7 +20,8 @@ Read the repository's build, test, typecheck, CI, and contract files (`.plumb/pr
 
 Take every invariant that currently lives only in prose (architecture docs, `AGENTS.md`, review comments) and push it to the strongest rung available (**principle-encode-lessons-in-structure**):
 
-- **Swap or leak hazard (IDs, keys, tokens, untrusted input)** -> nominal/branded types plus boundary parsers (**principle-boundary-discipline**).
+- **Swap or leak hazard (IDs, keys, tokens, untrusted input)** -> nominal/branded types plus boundary parsers (**principle-boundary-discipline**), pinned with compile-time negative type tests (`@ts-expect-error` / `satisfies` or equivalent) and positive proof witnesses inside verdict/ready types (**principle-type-system-discipline**).
+- **Comments hiding workarounds or compiler/linter suppressions** -> enforce `[code_policy]` (`commented-code`, `comment-block`, and suppression patterns such as `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `as any`, `swiftlint:disable`) with a time-boxed exceptions file (`reason`, `expires`, `approved_by`). Keep comments only for external/platform gotchas that cannot be reshaped; reshape confusing own-code instead of narrating it.
 - **Cross-module dependency or forbidden pattern** -> `[boundaries]` in `.plumb/project.toml` (`plumb-boundaries report`) or a repository static checker, with a `hint` naming the exact file, type, or API to use instead so the error itself guides the fix.
 - **Dead exports or legacy APIs agents might imitate** -> unused-export check in CI; delete dead code in the same wave (**principle-migrate-callers-then-delete-legacy-apis**).
 - **Cross-language or parser/layout/crypto parity** -> seeded property-based and differential test suite over randomized inputs.
