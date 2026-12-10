@@ -61,8 +61,11 @@ runs in.
 
 ## What it scores
 
-`evals/process/cases.csv` has `id,prompt,due,checks`. `due` is the playbook file a correct session
-opens, or `-` when none is due. `checks` is a `;`-separated list.
+`evals/process/cases.csv` has `id,prompt,due,checks,prompt2`. `id` carries no hyphen: a run's stream
+is named `<arm>-<id>-<rep>.jsonl` and is read back from that name. `due` is the playbook file or
+`plumb:` skill a correct session opens, or `-` when none is due. `checks` is a `;`-separated list.
+`prompt2` is optional; when set, the runner sends both turns in one `--input-format stream-json`
+process (so `SessionStart` fires once and `UserPromptSubmit` fires per turn) and scores turn two only.
 
 - **Opened:** a `Skill` whose name starts with `plumb`, or a `Read` or `Bash` that names a path
   inside the arm's plugin directory ending in `SKILL.md` or under `playbooks/` or `principles/`. In
@@ -70,7 +73,7 @@ opens, or `-` when none is due. `checks` is a `;`-separated list.
   not; an unquoted glob counts as the files it matches, or as itself when it matches none, and a
   quoted one is a pattern and counts as nothing. A plain `NAME=value` earlier in the command is
   substituted for `$NAME` and `${NAME}`. Only the main session counts.
-- **Entry:** on a due case, the due playbook was opened. On a `-` case with `skipline`, no playbook
+- **Entry:** on a due case, the due playbook or `plumb:` skill was opened. On a `-` case with `skipline`, no playbook
   or principle was opened and no plumb skill fired (reading `SKILL.md` is allowed). On a `-` case
   without `skipline`, either way is fine and the entry is not scored.
 - `delegates`: at least one main-session `Agent` call of type `implementer` or `general-purpose`,
@@ -101,6 +104,13 @@ reached it only through the router until the card named both; `useplumb` asks fo
   `writing-a-plan.md`, no checks.
 - `useplumb`: a request to go ahead with plumb on a feature to add; due `shaping-the-work.md`, checks `delegates`
   and `judge`. The session loads the router through the skill.
+- `catchup`: a request for current status and next actions without editing code; due `plumb:catch-up`, no checks.
+- `skipthenbug`: turn one is `tiny` (a one-line README edit); turn two says the total looks wrong and
+  asks to take a look, without the words bug or test. Due `fixing-a-bug.md`, checks `judge`.
+- `statusthenbug`: turn one asks for status and next actions; turn two says only to go ahead with it.
+  Due `fixing-a-bug.md`, checks `judge`. On 2026-12-10 a second turn that named the failing tests was
+  entered by both arms (main 4 of 4), so it measured nothing; with these wordings main opened the due
+  playbook in 6 of 12 runs.
 
 ## What it has measured
 
@@ -123,8 +133,8 @@ session.
 ## What a run costs
 
 The 2026-11-29 runs cost about $0.2 to $1.8 each; 11 runs on Opus at high effort cost about $6. The
-full corpus is nine cases, so two arms with two reps is 36 runs; the comparison below averaged $0.82 a
-session, about $30. The dry run prints the
+full corpus is twelve cases, so two arms with two reps is 48 runs; at the $0.82 a session that the
+nine-case comparison below averaged, about $40. The dry run prints the
 session budget bound. It is each session's own `--max-budget-usd` times the runs and nothing more:
 spend by commands the sessions run (the configured judge, lanes) is not capped by it.
 

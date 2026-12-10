@@ -50,11 +50,14 @@ assert score("bash-cat-relative", cwd="/elsewhere/deep/er")["opened"] == []
 other = score_stream((streams / "bash-cat.jsonl").read_text().splitlines(), {"due": "-", "checks": []}, "/plugin-other")
 assert other["opened"] == [], other
 
-# Entry: a due playbook must be that one; a skip must open no playbook and no plumb skill; neither
-# a SKILL.md read nor a due of "-" without skipline is judged.
+# Entry: a due playbook or plumb skill must be that one; a skip must open no playbook and no plumb skill;
+# neither a SKILL.md read nor a due of "-" without skipline is judged.
 assert score("bash-cat", "fixing-a-bug.md")["entry"] is True
 assert score("bash-cat", "investigation.md")["entry"] is False
 assert score("skill-plumb", "fixing-a-bug.md")["entry"] is False
+assert score("skill-plumb", "plumb:verify")["entry"] is True
+assert score("skill-plumb", "plumb:catch-up")["entry"] is False
+assert score("bash-cat", "plumb:verify")["entry"] is False
 assert score("bash-cat-relative", "investigation.md")["entry"] is True
 assert score("read-router-only", "-", ["skipline"])["entry"] is True
 assert score("bash-cat", "-", ["skipline"])["entry"] is False
@@ -109,8 +112,37 @@ for f in sorted(streams.glob("*.jsonl")):
         assert not leaks.search(line), f"{f.name}:{n} holds a path, address or session link: {leaks.search(line).group(0)}"
 assert len(list(streams.glob("*.jsonl"))) >= 15 and sum(f.stat().st_size for f in streams.glob("*")) < 150_000
 
-# The case file: the six cases of the 2026-11-29 A/B, and three that reach the router.
+# Two-turn stream scoring: init and card come from turn 1; opened, lines and entry score turn 2 only;
+# missing the second result event is an error.
+two_turn_case = {"due": "fixing-a-bug.md", "checks": ["judge"], "prompt2": "fix the bug"}
+t2_ok = [
+    json.dumps({"type": "system", "subtype": "init", "cwd": "/", "plugins": [{"name": "plumb", "path": PLUGIN}]}),
+    json.dumps({"type": "system", "subtype": "hook_response", "output": "plumb session card"}),
+    json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "playbook: skip: status"}]}}),
+    json.dumps({"type": "result", "result": "done turn 1", "total_cost_usd": 0.2}),
+    json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Read", "input": {"file_path": f"{PLUGIN}/playbooks/fixing-a-bug.md"}}]}}),
+    json.dumps({"type": "result", "result": "judge: skip: small", "total_cost_usd": 0.6}),
+]
+r2 = score_stream(t2_ok, two_turn_case, PLUGIN, "/")
+assert r2["card"] is True and r2["entry"] is True and r2["judge"] is True and r2["cost"] == 0.6, r2
+assert r2["results"] == 2 and r2["turns"] == 2 and run_errors(r2, PLUGIN) == [], r2
+t2_leak = [
+    t2_ok[0], t2_ok[1],
+    json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Read", "input": {"file_path": f"{PLUGIN}/playbooks/fixing-a-bug.md"}}]}}),
+    json.dumps({"type": "result", "result": "judge: skip: turn 1", "total_cost_usd": 0.2}),
+    json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "edited directly"}]}}),
+    json.dumps({"type": "result", "result": "done", "total_cost_usd": 0.5}),
+]
+r2_leak = score_stream(t2_leak, two_turn_case, PLUGIN, "/")
+assert r2_leak["entry"] is False and r2_leak["judge"] is False, r2_leak
+r2_short = score_stream(t2_ok[:4], two_turn_case, PLUGIN, "/")
+assert run_errors(r2_short, PLUGIN) == ["the stream has no result event (the session timed out or was killed)"], r2_short
+
+# The case file: the nine single-turn cases plus catchup and two two-turn cases.
 cases = load_cases(root / "evals/process/cases.csv")
+assert all("-" not in c["id"] for c in cases), "a case id with a hyphen cannot be read back from <arm>-<id>-<rep>.jsonl"
 got = {c["id"]: (c["due"], c["checks"]) for c in cases}
 assert got == {
     "shape": ("shaping-the-work.md", ["delegates", "judge"]), "inv": ("investigation.md", []),
@@ -118,8 +150,12 @@ assert got == {
     "tiny": ("-", ["skipline"]), "feat": ("-", ["delegates", "judge"]),
     "perf": ("perf-issue.md", ["judge"]), "plan": ("writing-a-plan.md", []),
     "useplumb": ("shaping-the-work.md", ["delegates", "judge"]),
+    "catchup": ("plumb:catch-up", []),
+    "skipthenbug": ("fixing-a-bug.md", ["judge"]),
+    "statusthenbug": ("fixing-a-bug.md", ["judge"]),
 }, got
 assert all(c["prompt"].strip() for c in cases)
+assert {c["id"] for c in cases if c["prompt2"]} == {"skipthenbug", "statusthenbug"}
 with tempfile.TemporaryDirectory() as t:
     t = Path(t)
     (t / "bad.csv").write_text("id,prompt,due,checks\na,p,-,judge;nonsense\n")
@@ -208,6 +244,21 @@ import json, os, sys
 a = sys.argv[1:]
 plug = a[a.index("--plugin-dir") + 1]
 shown = os.environ.get("STUB_SHOWS", plug)
+if "--input-format" in a:
+    turn1 = json.loads(sys.stdin.readline())
+    print(json.dumps({{"type": "system", "subtype": "init", "cwd": os.getcwd(), "plugins": [{{"name": "plumb", "path": shown}}]}}), flush=True)
+    if os.environ.get("STUB_CARD", "1") == "1":
+        print(json.dumps({{"type": "system", "subtype": "hook_response", "output": "plumb session card: routes"}}), flush=True)
+    print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": "playbook: skip: tiny"}}]}}}}), flush=True)
+    print(json.dumps({{"type": "result", "result": "turn1 done", "total_cost_usd": 0.25}}), flush=True)
+    turn2 = json.loads(sys.stdin.readline())
+    with open({str(calls)!r}, "a") as f:
+        f.write(json.dumps({{"argv": a, "cwd": os.getcwd(), "turns": [turn1["message"]["content"], turn2["message"]["content"]]}}) + "\\n")
+    print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "tool_use", "name": "Bash",
+          "input": {{"command": "cat " + plug + "/playbooks/fixing-a-bug.md"}}}}]}}}}), flush=True)
+    if os.environ.get("STUB_RESULT", "1") == "1":
+        print(json.dumps({{"type": "result", "result": "judge: skip: stub", "total_cost_usd": 0.75}}), flush=True)
+    sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 with open({str(calls)!r}, "a") as f:
     f.write(json.dumps({{"argv": a, "cwd": os.getcwd(), "card": os.environ.get("PLUMB_SESSION_CARD"),
                         "git": os.path.isdir(".git"), "files": sorted(os.listdir("."))}}) + "\\n")
@@ -289,6 +340,17 @@ sys.exit(int(os.environ.get("STUB_EXIT", "0")))
     wrong = dict(env, STUB_SHOWS="/not/the/arm")
     p = subprocess.run(base + ["--out", str(t / "wrong"), "--yes"], capture_output=True, text=True, env=wrong)
     assert p.returncode == 1 and "not " in p.stderr and "loaded plumb from /not/the/arm" in p.stderr, (p.returncode, p.stderr)
+
+    # Two-turn case: runs one stream-json process, sends both turns, scores turn 2.
+    d2 = t / "two"
+    p = subprocess.run(tool + arms[:2] + ["--only", "skipthenbug", "--reps", "1", "--out", str(d2), "--yes"],
+                       capture_output=True, text=True, env=env)
+    assert p.returncode == 0, (p.stdout, p.stderr)
+    r2_rows = [json.loads(x) for x in (d2 / "results.jsonl").read_text().splitlines()]
+    assert len(r2_rows) == 1 and r2_rows[0]["entry"] is True and r2_rows[0]["judge"] is True and r2_rows[0]["cost"] == 0.75, r2_rows
+    last_call = json.loads(calls.read_text().splitlines()[-1])
+    assert "--input-format" in last_call["argv"] and len(last_call["turns"]) == 2, last_call
+    assert last_call["turns"][0].startswith("README") and "合計" in last_call["turns"][1], last_call["turns"]
 
     p = subprocess.run(tool + ["--arm", f"x={t / 'missing'}", "--out", str(t / "o")], capture_output=True, text=True, env=env)
     assert p.returncode != 0 and "not a plugin directory" in p.stderr, p.stderr

@@ -14,7 +14,7 @@ it does not replace the playbooks or principles below.
 
 ## Apply only the relevant workflow
 
-Use the requested outcome, existing authorization, and task risk to select one playbook below. Short, well-defined work can proceed directly. Read a principle in full when its decision criterion applies; name it alongside the decision it changes, without narrating every rule.
+Use the requested outcome, existing authorization, and task risk to select one playbook below. A one-line change, non-engineering work, or a procedure the repository owns can proceed directly; a status check or a next-action request goes to `plumb:catch-up`. Read a principle in full when its decision criterion applies; name it alongside the decision it changes, without narrating every rule.
 
 The current session remains responsible for integration. Runtime role mapping is in `docs/role-map.md`; read it when assigning roles, including the first line a delegated prompt carries when `worker.rules.types` lists its type. For non-trivial plumb work, keep one visible judge line: run the configured independent review or record `skip: <reason>`. A skip does not stop safe, authorized work or establish independent verification.
 
