@@ -556,7 +556,7 @@ fi
 #     playbooks named in one hop), rounded up to 2,400, plus 100.
 CARD_CAP=2500
 if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ] && [ -f "$root/scripts/fixtures/session-card.config" ]; then
-  card_bytes=$(PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null \
+  card_bytes=$( (cd "$root" && PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null) \
     | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')
   if [ "${card_bytes:-0}" -eq 0 ]; then
     note "NG" "session card: the fixture config produced no card"; fail=1
