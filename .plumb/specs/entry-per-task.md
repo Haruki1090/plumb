@@ -163,3 +163,38 @@ None. The owner already settled `plumb:catch-up` for next-action prompts on 2026
   so the inner `try` in the draft was removed.
 - **`CHANGELOG.md` entries go under `## Unreleased`**, the way `ad9b51b` added its entry before a release;
   `0.39.0` is already released. Rule 15 reads the first `## [x.y.z]` heading, so it stays green.
+
+## Measured after execution (2026-12-10)
+
+All runs are `claude -p` on Opus at high effort in the `ledgerkit` fixture, `main` at `c489e51` against
+this branch. Entry counts are the scorer's `due-entry` unless said otherwise.
+
+- **Item 6 holds.** In a two-turn branch run the stream carries six `UserPromptSubmit` hook responses and
+  the `main` run of the same case four, with eight `SessionStart` responses in both: the reminder ran on
+  both turns and the session started once.
+- **Item 7 failed as it was written.** With the three cases as first written, two repetitions each:
+  `main` 5 of 6, branch 5 of 6. `tiny` kept its skip 2 of 2 in both arms. `main` entered the second turn
+  of both two-turn cases 4 of 4, because that turn named the failing tests; the cases could not tell the
+  arms apart. The branch's one miss took `playbook: skip:` for a one-line fix it had already diagnosed in
+  turn one, which the card allows.
+- **The second turn was then made vague**, the way the owner's real follow-ups read ("go ahead with it",
+  "the total looks off, take a look"), and run six times per case per arm:
+
+  | case | main opened the due playbook | branch |
+  |---|---|---|
+  | `skipthenbug` | 3 of 6 | 6 of 6 |
+  | `statusthenbug` | 3 of 6 | 4 of 6 |
+  | both | 6 of 12 | 10 of 12 |
+
+  A playbook line of either kind on turn two: `main` 10 of 12, branch 11 of 12. Both of the branch's
+  misses on `statusthenbug` are a skip for a one-line fix diagnosed in turn one.
+- **`catchup`:** `main` 1 of 2 (the other opened `investigation.md`), branch 3 of 3 with the smoke run.
+- **What this does and does not show.** The wording of the cases was changed after the first result, and
+  twelve runs an arm do not separate 6 from 10 with confidence (Fisher's exact test, two-sided, p = 0.19).
+  The direction matches the measure's intent on `skipthenbug`; on `statusthenbug` it is one run. The
+  number that decides is the owner's own sessions: `plumb-entry-audit` counted 50 of 197 owner turns that
+  changed files or delegated with a playbook line from 2026-11-29 to 2026-12-10 (21 of 59 on 0.39.0), and
+  `plumb:catch-up` opened once. The same command a week after release gives the after.
+- **Deferred from the review.** A hook whose script is missing still exits 0 with empty stdout but lets
+  Python's error reach stderr; the two existing hooks behave the same way, so it is left for a change that
+  covers all three.
