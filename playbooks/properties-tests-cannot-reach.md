@@ -35,8 +35,9 @@ promise; sharpen it before you pick a tool.
 | The promise is about | Tool |
 |---|---|
 | An input space (parsing, ranges, encodings, round trips) | Property-based or generated tests |
-| Interleavings or a state machine | A model checker, or an exhaustive enumeration of a small scope (every ordering of N events over M actors) |
-| Timing and failure (crashes, timeouts, partial writes) | A stress harness with fault injection |
+| Two implementations that must agree (e.g. TypeScript and Swift, server and client) | Randomized differential tests from a seeded generator plus shared wire-contract vectors |
+| Interleavings or a state machine | A model checker, or an exhaustive BFS/DFS enumeration of a small scope (every ordering of N events over M actors) |
+| Timing and failure (crashes, timeouts, partial writes, retries) | Deterministic simulation testing (seeded PRNG + virtual clock + fault injection) with seed replay |
 | An invalid state that can be made impossible | A type-level encoding (**principle-type-system-discipline**) |
 
 **Use what the repository's ecosystem already carries.** If the project has a generator library or a
@@ -70,7 +71,7 @@ steps, widen the boundary by one.
 Put it next to the check, in a header comment or a short file beside it, not in a chat or a PR body.
 
 - **Which code it covers**: the files and functions the model stands for.
-- **The commit it was last confirmed in sync with.**
+- **The commit it was last confirmed in sync with** (`sync_commit`). Before trusting a passing run after later changes, diff `git diff <sync_commit>..HEAD -- <covered_files>` to separate *in sync* from *drifted* or *bug*; advance `sync_commit` only after confirming the model describes the new code and re-running the step-5 mutation proof.
 - **What it does not cover.** The scope you cut, the actors you left out. This line is the one that
   stops the next reader from trusting it past its reach.
 

@@ -55,7 +55,7 @@ def config(text: str | None) -> Path:
 def run3(cfg: Path, *args: str, env: dict[str, str] | None = None, stdin: str = "{}") -> tuple[int, str, str]:
     full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE")}
     full.update({"PLUMB_CONFIG": str(cfg), **(env or {})})
-    out = subprocess.run([sys.executable, str(CARD), *args], input=stdin, capture_output=True, text=True,
+    out = subprocess.run([sys.executable, str(CARD), *args], cwd=ROOT, input=stdin, capture_output=True, text=True,
                          env=full, timeout=30)
     return out.returncode, out.stdout, out.stderr
 
@@ -289,6 +289,36 @@ def _():
     out = subprocess.run(["bash", "-c", command.replace("${CLAUDE_PLUGIN_ROOT}", str(missing))],
                          input=json.dumps({"prompt": "hi"}), capture_output=True, text=True, timeout=30)
     assert (out.returncode, out.stdout) == (0, ""), (out.returncode, out.stdout, out.stderr)
+
+
+@case("project contract injection: session card appends active gates, boundaries and code_policy in a repo")
+def _():
+    try:
+        import tomllib  # noqa: F401
+    except ImportError:
+        return
+    repo = ROOT / "contract-repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".plumb").mkdir()
+    (repo / ".plumb" / "project.toml").write_text(
+        'schema = 1\n[gates]\nfast = "echo ok"\nfull = "echo full"\n'
+        '[boundaries]\nmode = "enforce"\n[[boundaries.rule]]\nid = "r"\nfrom = "a/**"\nforbid = ["b/**"]\n'
+        '[code_policy]\nmode = "report"\n',
+        encoding="utf-8",
+    )
+    full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE")}
+    full["PLUMB_CONFIG"] = str(FIXTURE)
+    done = subprocess.run([sys.executable, str(CARD), "--text"], cwd=repo, capture_output=True, text=True,
+                          env=full, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert "Project contract (.plumb/project.toml) deterministic checks: plumb-gates run <fast|full>; plumb-boundaries report (enforce); plumb-code-policy report (report)." in done.stdout, done.stdout
+
+    # Invalid contract surfaces an explicit warning instead of failing silently
+    (repo / ".plumb" / "project.toml").write_text("schema = 99\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, str(CARD), "--text"], cwd=repo, capture_output=True, text=True,
+                          env=full, timeout=30)
+    assert done.returncode == 0 and "Project contract (.plumb/project.toml): INVALID" in done.stdout, done.stdout
 
 
 if FAILED:

@@ -61,8 +61,12 @@ A string prints as-is, an array of strings one per line, anything else as JSON. 
 keys warn on stderr and do not fail. A usage error exits 2.
 """
 
-TOP_LEVEL = ("schema", "repo", "rework", "ledger", "verify", "failure", "code_policy")
+TOP_LEVEL = ("schema", "repo", "rework", "ledger", "verify", "failure", "code_policy", "gates", "boundaries")
 VERIFY_KEYS = ("lookup", "up", "down", "scenarios", "thresholds")
+GATES_KEYS = ("fast", "full", "static", "model", "mutation", "diff")
+BOUNDARIES_KEYS = ("mode", "rule")
+BOUNDARIES_MODES = ("off", "report", "enforce")
+BOUNDARIES_RULE_KEYS = ("id", "from", "forbid", "forbid_patterns", "exclude", "hint")
 CODE_POLICY_RESERVED = {"non-regular": "the built-in file type finding",
                         "expired-exception": "the built-in expired exception finding"}
 CODE_POLICY_KEYS = ("mode", "include", "exclude", "exceptions", "allow_directives", "rule")
@@ -209,6 +213,67 @@ def check_code_policy(table: dict, warnings: list) -> None:
         warnings.append(f"code_policy.{extra}")
 
 
+def check_gates(table: dict, warnings: list) -> None:
+    """[gates] holds repository-owned deterministic check commands run by plumb-gates."""
+    for name in GATES_KEYS:
+        if name in table:
+            value = table[name]
+            if not isinstance(value, str) or not value.strip():
+                raise Invalid(f"gates.{name}", "expected a non-empty string")
+    for extra in sorted(set(table) - set(GATES_KEYS)):
+        warnings.append(f"gates.{extra}")
+
+
+def check_boundaries(table: dict, warnings: list) -> None:
+    """[boundaries] holds declarative import and leak boundary rules checked by plumb-boundaries."""
+    if "mode" in table:
+        mode = table["mode"]
+        if not isinstance(mode, str) or mode not in BOUNDARIES_MODES:
+            raise Invalid("boundaries.mode", f"expected one of {', '.join(BOUNDARIES_MODES)}")
+    rules = table.get("rule", [])
+    if not isinstance(rules, list):
+        raise Invalid("boundaries.rule", "expected an array of tables with id and from")
+    seen = set()
+    for index, item in enumerate(rules):
+        here = f"boundaries.rule[{index}]"
+        if not isinstance(item, dict):
+            raise Invalid(here, "expected a table with id and from")
+        if "id" not in item:
+            raise Invalid(f"{here}.id", "missing")
+        if not isinstance(item["id"], str) or not item["id"]:
+            raise Invalid(f"{here}.id", "expected a non-empty string")
+        if item["id"] in seen:
+            raise Invalid(f"{here}.id", f"duplicate rule id {item['id']!r}")
+        seen.add(item["id"])
+        if "from" not in item:
+            raise Invalid(f"{here}.from", "missing")
+        src = item["from"]
+        if isinstance(src, str):
+            if not src:
+                raise Invalid(f"{here}.from", "expected a non-empty string or array of strings")
+        elif isinstance(src, list) and src and all(isinstance(s, str) and s for s in src):
+            pass
+        else:
+            raise Invalid(f"{here}.from", "expected a non-empty string or array of non-empty strings")
+        want_str_list(item, here, "forbid")
+        want_str_list(item, here, "exclude")
+        want_str_list(item, here, "forbid_patterns")
+        want_str(item, here, "hint")
+        if not item.get("forbid") and not item.get("forbid_patterns"):
+            raise Invalid(here, "expected non-empty forbid or forbid_patterns")
+        for pat_index, pat in enumerate(item.get("forbid_patterns", [])):
+            if not pat:
+                raise Invalid(f"{here}.forbid_patterns[{pat_index}]", "expected a non-empty regular expression")
+            try:
+                re.compile(pat)
+            except (re.error, OverflowError):
+                raise Invalid(f"{here}.forbid_patterns[{pat_index}]", "not a valid regular expression")
+        for extra in sorted(set(item) - set(BOUNDARIES_RULE_KEYS)):
+            warnings.append(f"{here}.{extra}")
+    for extra in sorted(set(table) - set(BOUNDARIES_KEYS)):
+        warnings.append(f"boundaries.{extra}")
+
+
 def validate(doc: dict) -> list:
     """Raise Invalid on the first break of schema v1; return the unknown keys as warnings."""
     warnings: list = []
@@ -259,6 +324,14 @@ def validate(doc: dict) -> list:
     if "code_policy" in doc:
         policy = want_table(doc["code_policy"], "code_policy")
         check_code_policy(policy, warnings)
+
+    if "gates" in doc:
+        gates = want_table(doc["gates"], "gates")
+        check_gates(gates, warnings)
+
+    if "boundaries" in doc:
+        boundaries = want_table(doc["boundaries"], "boundaries")
+        check_boundaries(boundaries, warnings)
 
     return warnings
 

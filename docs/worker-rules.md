@@ -9,6 +9,7 @@ to behave while doing it. The same rules hold for every delegate, whoever briefe
   rules bind you.
 - **The brief is the whole acceptance bar.** Add no gate of your own: a check you invent decides
   nothing the person asked for, and it can fail work that met the brief.
+- **Run the repository's contract checks when present.** When `.plumb/project.toml` defines `[gates]`, `[boundaries]` (`enforce`), or `[code_policy]` (`enforce`), run `plumb-gates`, `plumb-boundaries report`, and `plumb-code-policy report` alongside the brief's checks before reporting done.
 - **With no bar stated, the bar is "no worse than the base, and your own tests pass".**
 - **Stay inside the brief's range.** Files, branches and resources it does not name are not yours,
   even when touching them would be quicker.

@@ -49,6 +49,47 @@ def load_route():
     return module
 
 
+def load_project():
+    """scripts/plumb-project.py has a hyphen in its name, so it is loaded by path."""
+    spec = importlib.util.spec_from_file_location("plumb_project_card", os.path.join(HERE, "plumb-project.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def project_contract_line() -> str:
+    """One compact line summarizing the current checkout's `.plumb/project.toml` deterministic gates, or ''."""
+    try:
+        project = load_project()
+        path, problem = project.contract_path()
+        if problem or not path or not os.path.lexists(path):
+            return ""
+        with open(path, "rb") as handle:
+            raw = handle.read()
+        outcome, doc, message, _ = project.evaluate(raw)
+        if outcome == "invalid":
+            return f"Project contract (.plumb/project.toml): INVALID ({message}) — fix before claiming done."
+        if outcome != "set" or not isinstance(doc, dict):
+            return ""
+        parts = []
+        gates = doc.get("gates")
+        if isinstance(gates, dict) and gates:
+            names = [k for k in project.GATES_KEYS if k in gates]
+            if names:
+                parts.append(f"plumb-gates run <{'|'.join(names)}>")
+        boundaries = doc.get("boundaries")
+        if isinstance(boundaries, dict) and boundaries.get("mode", "report") != "off":
+            parts.append(f"plumb-boundaries report ({boundaries.get('mode', 'report')})")
+        policy = doc.get("code_policy")
+        if isinstance(policy, dict) and policy.get("mode", "report") != "off":
+            parts.append(f"plumb-code-policy report ({policy.get('mode', 'report')})")
+        if not parts:
+            return ""
+        return "Project contract (.plumb/project.toml) deterministic checks: " + "; ".join(parts) + "."
+    except Exception:  # noqa: BLE001 - a hook must never fail a session start
+        return ""
+
+
 def off_switch(route) -> str:
     """Which switch turns the card off, or "" when it is on."""
     if os.environ.get("PLUMB_SESSION_CARD", "").strip().lower() == "off":
@@ -148,6 +189,9 @@ def build(route=None) -> str:
     lines.append("Close each task that changed files or handed work out with one visible line in the final reply: "
                  "`judge: <what role.judge returned>` or `judge: skip: <reason>`. Before you write done, run the "
                  "check; mark each claim measured, inferred or guessed.")
+    contract_line = project_contract_line()
+    if contract_line:
+        lines.append(contract_line)
     return "\n".join(lines) + "\n"
 
 

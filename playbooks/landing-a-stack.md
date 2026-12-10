@@ -174,9 +174,9 @@ underneath in with it.
 Before you trust an old verdict, **match the fingerprint of the contents**.
 
 ```bash
-# whether this PR's "contents" are the same now as when the verdict was issued
-git diff <parent at verdict time>..<head at verdict time> | git patch-id --stable
-git diff <parent now>..<head now>                         | git patch-id --stable
+# whether this PR's "contents" are the same now as when the verdict was issued (exit 0: same, 1: changed)
+plumb-patch-id --base-a <parent at verdict time> --a <head at verdict time> \
+               --base-b <parent now>             --b <head now>
 ```
 
 **`git patch-id` does not take a SHA as an argument.** It reads a diff on standard input.

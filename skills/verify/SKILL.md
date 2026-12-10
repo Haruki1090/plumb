@@ -106,7 +106,10 @@ when asked to maintain or refresh the verification, or when `lookup` reports `un
 1. **Read first, one reader per feature.** Each reader compares its feature's map entry with the
    current source and reports what differs. Start them together; they write nothing.
 2. **Then one live pass.** One agent drives every entry the readers found changed, through the
-   project's own `up`, scenarios and `down`, on one revision.
+   project's own `up`, scenarios and `down`, on one revision. Hold three invariants across every
+   drive: (a) never drive an instance that has not been health-checked since startup or since its
+   last failure; (b) verify captured evidence files exist at their reported paths *after* teardown;
+   (c) clean per-drive residue on every exit path, including failed or stuck runs.
 3. **Give every `unowned` path an owner or a reason.** A path that belongs to an existing feature
    is added to it; paths that make a feature the map does not have get a new entry, written from
    the template the map already uses and driven in the live pass; a path no scenario can reach is

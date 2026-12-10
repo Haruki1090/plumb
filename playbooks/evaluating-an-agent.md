@@ -49,7 +49,16 @@ candidate will see for words that reveal the trial (`evaluation`, `eval`, `judge
 way a real request reads.
 
 **Score whether a candidate followed a required procedure from the files its transcript shows it
-opened**, never from its own account.
+opened**, never from its own account. Distinguish files the candidate actually opened from text
+merely sitting in the system prompt, and flag any cross-condition read of git history, sibling
+branches, or other runs.
+
+When comparing two variants with a judge, run pairwise judging across two passes with A/B order
+swapped (counting order flips as ties to cancel position bias) and check whether winners are merely
+longer (verbosity bias). When pruning agent-facing prose, rules, or skills, run a 3-arm blinded
+ablation (full instructions and skills vs. domain-only vs. minimal root) against a pre-registered
+prune rule, and report **intention-to-treat** totals across all assigned runs (including dropouts
+and non-adherence) before any per-protocol slice.
 
 The candidate must not see:
 

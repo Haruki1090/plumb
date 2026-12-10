@@ -40,6 +40,13 @@ of writing, "this is fine as it stands" is always true. Self-restraint will not 
 - **The same shape is hand-written in two places.** If the source of truth for the shape is
   somewhere else, derive it from there (**principle-encode-lessons-in-structure**). A shape
   copied by hand always drifts
+- **A ready/verified state carries only a boolean instead of its proof witness.** Require the
+  positive proof payload inside the state type itself (such as a `Ready` variant that holds the
+  verified checks and clean mergeability proof) so an unproven value cannot be constructed.
+- **Nothing checks that an illegal state still fails to compile.** Pair critical nominal and union
+  types with compile-time negative tests (such as `types.compile.ts` using `satisfies` and
+  single-line `@ts-expect-error` assertions, or the host language's equivalent) so a future
+  loosening breaks the build immediately.
 
 ## Do not make it stronger than it needs to be
 

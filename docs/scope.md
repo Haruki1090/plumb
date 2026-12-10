@@ -366,6 +366,22 @@ flagged.
 | `rules/pstack-models.md` (the model rule `setup-pstack` writes, loaded every session) | taken as the session card (*2026-11-28*) | `scripts/session-card.py` is a SessionStart hook that prints the resolved routes and the entry rule, generated each session from the config, so there is no second copy to go stale. pstack's single user-typed entry is not taken: skills stay model-invoked (2026-11-24). See "The session card" in `docs/role-map.md` |
 | Opus-first routing, Fable only on request or after two failed runs (0.15.43) | not taken | Which model runs a role is the owner's configuration (`docs/role-map.md`). The owner routes implementation to lighter models and the judge to another vendor; plumb's escalation rule is the round ceiling in `playbooks/running-a-plan.md` |
 
+## Read again at d618077 (2026-12-11)
+
+Upstream added one new skill (`no-prose`), expanded `statechart` with a Lean 4 proof-trust
+pipeline, and tightened blinding and bias controls in `eval.md`.
+
+| Upstream | Decision | Where in plumb, or why not |
+|---|---|---|
+| `no-prose` | folded into `playbooks/hardening-a-repo.md` and `playbooks/evaluating-an-agent.md` | Top-down prose audit (claim classification, delete-after-encode without duplicate prose, safety rail on unverified operational/security rules, and 3-arm blinded ablation) lives in step 5 of `playbooks/hardening-a-repo.md` instead of adding a new skill against rule 16's description budget |
+| `statechart` Lean 4 proof-trust pipeline | not taken | Same reason as `statechart` above: a Lean 4 / TLA+ toolchain plumb does not carry. Language-neutral bounded model checking and mutation verification stay in `playbooks/properties-tests-cannot-reach.md` |
+| `eval.md` pairwise A/B swap, verbosity bias, intention-to-treat | folded into `playbooks/evaluating-an-agent.md` | Added directly to the blinding and scoring rules |
+| actionable lint error hints (`correct`, `no-prose`) | taken as optional `hint` on `[[boundaries.rule]]` | `plumb-boundaries` prints the replacement file, type, or API beside each finding |
+| compile-time negative type tests & positive proof witnesses (`watch-pr/types.compile.ts`, `policy.ts`) | folded into `principles/type-system-discipline.md` and `playbooks/hardening-a-repo.md` | Language-neutral guidance: pin illegal states with negative compile tests and carry proof witnesses inside ready/verdict types |
+| suppression-audit & foreign-vs-own-code comment split (`agents/comment-sicko.md`) | folded into `playbooks/hardening-a-repo.md` | Enforced via `[code_policy]` patterns + time-boxed exceptions instead of a separate reviewer agent |
+| `git patch-id` verdict survival (`shipping.md`, `autopilot-stack.md`) | elevated to `plumb-patch-id` command | Replaces manual shell pipes in `playbooks/landing-a-stack.md` with one deterministic exit-coded check |
+| formal-verification `sync_commit` drift check (`maintain-formal-verification-skill`) & live-pass 3 invariants (`maintain-verification-skill`) | folded into `playbooks/properties-tests-cannot-reach.md` and `skills/verify/SKILL.md` | Explicit `git diff <sync_commit>..HEAD` drift audit and doctor/evidence/residue live-pass invariants |
+
 ## When to revisit this
 
 - If `gh` grows a stack watcher, the CI-classification section of `landing-a-stack` can lean
