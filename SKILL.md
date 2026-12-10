@@ -103,6 +103,7 @@ Playbooks name principles; read a named principle in full when you apply it.
 | Which rules a check, a hook or a command holds, and which rest on prose alone | `plumb-enforcement`; a new hard rule gets a row in `docs/enforcement.tsv` in the same change |
 | Whether a sidecar agent file fell behind its `agents/*.md` source | `plumb-sidecar-agents-check` |
 | Read the repository's project contract (rework authors, verify commands, ledger classes, gates, boundaries) | `plumb-project`; the schema and the CI wiring are in `docs/project-contract.md` |
+| Inspect a repository and draft, write, or merge its `.plumb/project.toml` contract (`[gates]`, `[boundaries]`, `[code_policy]`) | `plumb-contract-init` |
 | List or run the repository's deterministic gates (`fast`, `full`, `static`, `model`, `diff`, `mutation`) | `plumb-gates` |
 | Check import, package, and leak boundaries declared in `.plumb/project.toml` | `plumb-boundaries` |
 | Check whether a clean rebase kept the exact verified patch (`git patch-id --stable`) | `plumb-patch-id` |

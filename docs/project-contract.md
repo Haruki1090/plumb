@@ -462,3 +462,41 @@ plumb-boundaries report [--worktree DIR] [--json]
 - When `.plumb/project.toml` defines `[gates]`, `[boundaries]`, or `[code_policy]`,
   `plumb-session-card` automatically appends a one-line summary of those active deterministic
   checks to the `SessionStart` context.
+
+## Automatic contract guard and bootstrap
+
+A repository contract only protects future sessions if it actually exists. Two pieces remove the
+need to remember creating `.plumb/project.toml` by hand:
+
+### Bootstrapping with `plumb-contract-init`
+
+```bash
+plumb-contract-init --detect [--json] [--worktree DIR]
+plumb-contract-init --write [--merge] [--worktree DIR]
+```
+
+- `--detect` inspects the git repository deterministically (default branch, existing check scripts,
+  `Makefile`, `package.json`, `tsconfig.json`, `Package.swift`, `pyproject.toml`, `go.mod`,
+  `Cargo.toml`, React/Preact dependencies, and shallow monorepo layout) and prints a valid schema v1
+  draft without fabricating commands that do not exist.
+- `--write` validates the draft through `plumb-project`, writes `.plumb/project.toml` with starter
+  `[repo]`, `[gates]`, `[boundaries]` (`mode = "report"`), and `[code_policy]` (`mode = "report"`),
+  creates an empty `.plumb/code-policy-exceptions.tsv`, and ensures `.plumb/.gitignore` lists `run/`.
+  It refuses to overwrite an existing contract unless `--merge` is given.
+- `--write --merge` validates the existing `.plumb/project.toml` and appends only missing tables
+  from `[gates]`, `[boundaries]`, and `[code_policy]` without modifying existing keys.
+
+### Hook enforcement (`contract.guard`)
+
+`scripts/contract-guard.py` is wired into `hooks/hooks.json` on both `SessionStart` and
+`PreToolUse` (`Edit|Write`), controlled by `PLUMB_CONTRACT_GUARD` or `contract.guard` in
+`${PLUMB_CONFIG:-~/.claude/plumb/config}`:
+
+| Mode | `SessionStart` | `PreToolUse` (`Edit|Write`) |
+|---|---|---|
+| `advise` (default) | Warns if `.plumb/project.toml` is absent, invalid, or missing `[gates]`/`[boundaries]`/`[code_policy]`, naming `plumb-contract-init` | Emits non-blocking context when `.plumb/project.toml` is absent or invalid for edits outside `.plumb/` |
+| `strict` | Same as `advise` | Refuses (`permissionDecision: "deny"`) edits to files outside `.plumb/` while `.plumb/project.toml` is absent or invalid; edits under `.plumb/` remain allowed so the agent can create or fix the contract on the spot |
+| `off` | Silent | Silent |
+
+The hook stays silent outside a git repository, when `PLUMB_LANE` is set, when `.plumb/project.toml`
+already defines all three deterministic sections, or when Python lacks `tomllib`.

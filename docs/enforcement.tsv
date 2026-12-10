@@ -100,3 +100,6 @@ The session card, with the plugin root as a fixed token, stays within its byte c
 A repository's deterministic gate commands are listed and executed from its validated contract.	docs/project-contract.md#Deterministic gates	command	plumb-gates
 A repository's import and leak boundaries are checked against its validated contract.	docs/project-contract.md#Architecture and leak boundaries	command	plumb-boundaries
 A rebased head's patch-id is compared against the verified patch-id before carrying a verdict forward.	playbooks/landing-a-stack.md#3. Before you land	command	plumb-patch-id
+A repository's starter project contract is drafted, written, or merged from detected repo files and validated against schema v1.	docs/project-contract.md#Bootstrapping with	command	plumb-contract-init
+Each main session inside a git repository is notified at start when its project contract is absent, invalid, or missing deterministic tables.	docs/project-contract.md#Hook enforcement	hook	hook SessionStart
+Edits outside .plumb/ receive a contract reminder (or are denied in strict mode) while the repository's project contract is absent or invalid.	docs/project-contract.md#Hook enforcement	hook	hook PreToolUse:Edit|Write

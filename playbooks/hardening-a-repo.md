@@ -32,13 +32,13 @@ Take every invariant that currently lives only in prose (architecture docs, `AGE
 
 ## 3. Wire the contract so every session inherits the gates
 
-Put the repository's deterministic surface into `.plumb/project.toml` (`docs/project-contract.md`):
+Put the repository's deterministic surface into `.plumb/project.toml` (`docs/project-contract.md`). If the file is missing or lacks deterministic tables, bootstrap it first with `plumb-contract-init --detect`, then `plumb-contract-init --write` (or `plumb-contract-init --write --merge` to append only missing tables without altering existing keys), and tailor each section:
 
 - `[gates]` (`fast`, `full`, `static`, `model`, `diff`, `mutation`) so both humans and agents run the exact same commands through `plumb-gates run <gate>`.
 - `[boundaries]` (`mode = "enforce"` once clean) so `plumb-boundaries report` blocks forbidden imports and leak patterns.
 - `[code_policy]` so `plumb-code-policy report` catches newly introduced comments, commented-out code, or banned patterns without blocking on legacy debt.
 
-Once `.plumb/project.toml` is present, `plumb-session-card` automatically surfaces these active checks at session start, and delegates run them under `docs/worker-rules.md`.
+Once `.plumb/project.toml` is present, `plumb-session-card` automatically surfaces these active checks at session start, and delegates run them under `docs/worker-rules.md`. When `.plumb/project.toml` is absent or invalid, the `contract.guard` hook nudges at session start and before edits (or blocks non-`.plumb/` edits under `contract.guard = strict`).
 
 ## 4. Prove every new gate can fail
 
