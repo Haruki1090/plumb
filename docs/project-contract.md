@@ -135,6 +135,9 @@ kind = "commented-code"
 | `code_policy.allow_directives` | array of strings (default `["prettier-ignore"]`) | Standalone comments containing exactly one listed directive are allowed. An empty array disables the allowance |
 | `code_policy.rule` | array of tables `{id, kind}` | IDs must be unique. The checker reserves `non-regular` and `expired-exception`. `kind` is `comment`, `pattern` (with a valid regular expression in `pattern`), `comment-block` or `commented-code` |
 | `code_policy.rule[].min_lines` | integer, at least 2 | Required for `kind = "comment-block"`: the shortest run of added comment lines that is reported. On any other kind it is an unknown key (a warning) |
+| `gates.fast`, `gates.full`, `gates.static`, `gates.model`, `gates.diff`, `gates.mutation` | non-empty string | Repository-owned deterministic check commands executed by `plumb-gates run <name>` |
+| `boundaries.mode` | string: `off`, `report` or `enforce` (default `report`) | Whether boundary violations fail `plumb-boundaries report` (`enforce` exits 1) or report only (`report` exits 0) |
+| `boundaries.rule` | array of tables `{id, from, forbid?, forbid_patterns?, exclude?, hint?}` | Unique `id`, non-empty glob (or array of globs) in `from`, at least one of `forbid` (import/path globs) or `forbid_patterns` (regexes), and an optional `hint` string naming the replacement file, type, or API |
 
 `repo.production_branches` names the branches whose merges belong to the owner. **When the key is
 absent, every merge belongs to the owner**, and an agent stops at a ready pull request. When it is
@@ -422,3 +425,40 @@ git -C "$proposed" worktree add --detach "$trusted" "$trusted_ref" &&
 
 `--worktree` selects the checkout to scan. The current checkout supplies the contract and its
 relative exceptions file. `--base` selects the comparison ref in the scanned checkout.
+
+## Deterministic gates (`[gates]`)
+
+`[gates]` declares the repository's own deterministic check commands (`fast`, `full`, `static`,
+`model`, `diff`, `mutation`) so humans, agents, and CI run the exact same entry points:
+
+```bash
+plumb-gates list [--json]
+plumb-gates run <fast|full|static|model|mutation|diff|all> [--dry-run] [--json]
+```
+
+- Uses the same schema v1 validation as `plumb-project`: an invalid contract exits 2; an absent
+  file or table prints `skip: no gates` and exits 0; missing `tomllib` exits 3.
+- `plumb-gates run all` runs configured gates in order (`static`, `model`, `diff`, `full`) and
+  stops on the first non-zero exit (exit 1).
+- Requesting an unconfigured gate name exits 2 so a misspelled or missing gate never passes silently.
+
+## Architecture and leak boundaries (`[boundaries]`)
+
+`[boundaries]` declares cross-module import rules and forbidden leak patterns checked across the
+tracked and untracked working tree by `plumb-boundaries`:
+
+```bash
+plumb-boundaries report [--worktree DIR] [--json]
+```
+
+- Each `[[boundaries.rule]]` has a unique `id`, `from` (one glob or an array of globs), optional
+  `exclude` globs, at least one of `forbid` (import specifier / resolved repo-path globs) or
+  `forbid_patterns` (line-level regular expressions, skipping comment-only lines), and an optional
+  `hint` string printed alongside every finding so the error itself names the supported replacement.
+- Extracts imports across TypeScript/JavaScript, Swift, Python, Go, and Rust using the standard
+  library only.
+- Exit: `mode = "off"` or absent -> 0 (`skip`); `mode = "report"` -> 0 even with findings;
+  `mode = "enforce"` -> 1 when findings exist; `invalid` -> 2; `unavailable` -> 3.
+- When `.plumb/project.toml` defines `[gates]`, `[boundaries]`, or `[code_policy]`,
+  `plumb-session-card` automatically appends a one-line summary of those active deterministic
+  checks to the `SessionStart` context.

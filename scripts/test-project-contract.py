@@ -132,6 +132,24 @@ def main() -> int:
     check("min_lines on a pattern rule is only a warning",
           code == 0 and "warning: unknown key code_policy.rule[0].min_lines" in err, repr((code, out, err)))
 
+    write('[gates]\nfast = "./scripts/check.sh --fast"\nfull = "./scripts/check.sh"')
+    code, out, err = run("gates.fast")
+    check("gates table is valid and warns about nothing",
+          (code, out, err) == (0, "./scripts/check.sh --fast", ""), repr((code, out, err)))
+
+    write('[gates]\nfast = "   "')
+    code, out, err = run("gates.fast")
+    check("blank gate command is invalid", code == 2 and "gates.fast" in err, repr((code, out, err)))
+
+    write('[boundaries]\nmode = "enforce"\n[[boundaries.rule]]\nid = "r1"\nfrom = "core/**"\nforbid = ["web/**"]')
+    code, out, err = run("boundaries.mode")
+    check("boundaries table is valid and warns about nothing",
+          (code, out, err) == (0, "enforce", ""), repr((code, out, err)))
+
+    write('[boundaries]\nmode = "strict"')
+    code, out, err = run("boundaries.mode")
+    check("unknown boundaries.mode is invalid", code == 2 and "boundaries.mode" in err, repr((code, out, err)))
+
     shutil.rmtree(ROOT, ignore_errors=True)
     print(f"{len(FAILED)} NG" if FAILED else "all ok")
     return 1 if FAILED else 0

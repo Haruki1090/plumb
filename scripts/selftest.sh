@@ -1514,8 +1514,10 @@ fi
 
 if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
   suite "code policy: introduced findings only (the moved block counted, strings and URLs not), enforce mode, exceptions, contract validation" "code policy (run scripts/test-code-policy.py)" python3 -B "$root/scripts/test-code-policy.py"
+  suite "deterministic gates: list, run, all ordering, fail-fast, missing gate and invalid contract" "deterministic gates (run scripts/test-gates.py)" python3 -B "$root/scripts/test-gates.py"
+  suite "boundaries: import and leak rules, report/enforce/off modes, invalid contract" "boundaries (run scripts/test-boundaries.py)" python3 -B "$root/scripts/test-boundaries.py"
 else
-  printf '  %-4s %s\n' "--" "python3 or git not on PATH, code policy suite skipped"
+  printf '  %-4s %s\n' "--" "python3 or git not on PATH, code policy / gates / boundaries suites skipped"
 fi
 
 # The suite helper keeps a failing suite's own NG lines. Run in a subshell so its ng does not set the outer fail.
