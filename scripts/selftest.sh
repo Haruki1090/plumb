@@ -1517,6 +1517,8 @@ if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
   suite "deterministic gates: list, run, all ordering, fail-fast, missing gate and invalid contract" "deterministic gates (run scripts/test-gates.py)" python3 -B "$root/scripts/test-gates.py"
   suite "boundaries: import and leak rules, report/enforce/off modes, invalid contract" "boundaries (run scripts/test-boundaries.py)" python3 -B "$root/scripts/test-boundaries.py"
   suite "patch-id: clean rebase keeps patch-id, edited patch changes, invalid ref fails closed" "patch-id (run scripts/test-patch-id.py)" python3 -B "$root/scripts/test-patch-id.py"
+  suite "contract-init: repo detection, write/merge, exceptions/gitignore creation, invalid refusal" "contract-init (run scripts/test-contract-init.py)" python3 -B "$root/scripts/test-contract-init.py"
+  suite "contract-guard: SessionStart and PreToolUse advise/strict/off modes and .plumb/ allowlist" "contract-guard (run scripts/test-contract-guard.py)" python3 -B "$root/scripts/test-contract-guard.py"
 else
   printf '  %-4s %s\n' "--" "python3 or git not on PATH, code policy / gates / boundaries suites skipped"
 fi

@@ -2800,19 +2800,25 @@ def _():
         assert out.returncode == 0 and out.stdout == (folder / expected).read_text(), f"{expected} differs"
 
 
-@case("hooks.json registers the Stop capture hook, the Agent PreToolUse routing hook, the SessionStart card hook and the UserPromptSubmit reminder hook, and no other event")
+@case("hooks.json registers the Stop capture hook, the Agent and Edit|Write PreToolUse hooks, the SessionStart card and contract-guard hooks and the UserPromptSubmit reminder hook, and no other event")
 def _():
     data = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())
     assert list(data) == ["hooks"] and sorted(data["hooks"]) == ["PreToolUse", "SessionStart", "Stop", "UserPromptSubmit"], data
     assert data["hooks"]["Stop"] == [{"hooks": [{"type": "command",
                                       "command": 'bash "${CLAUDE_PLUGIN_ROOT}/scripts/ledger-capture.sh"'}]}], data["hooks"]["Stop"]
-    assert data["hooks"]["PreToolUse"] == [{"matcher": "Agent", "hooks": [{"type": "command",
-                                            "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/agent-route.py" || true'}]}], data["hooks"]["PreToolUse"]
-    assert data["hooks"]["SessionStart"] == [{"matcher": "^(startup|resume|clear|compact)$", "hooks": [{"type": "command",
-                                              "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session-card.py" || true'}]}], data["hooks"]["SessionStart"]
+    assert data["hooks"]["PreToolUse"] == [
+        {"matcher": "Agent", "hooks": [{"type": "command",
+                                        "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/agent-route.py" || true'}]},
+        {"matcher": "Edit|Write", "hooks": [{"type": "command",
+                                             "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/contract-guard.py" --pre-edit || true'}]},
+    ], data["hooks"]["PreToolUse"]
+    assert data["hooks"]["SessionStart"] == [{"matcher": "^(startup|resume|clear|compact)$", "hooks": [
+        {"type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session-card.py" || true'},
+        {"type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/contract-guard.py" || true'},
+    ]}], data["hooks"]["SessionStart"]
     assert data["hooks"]["UserPromptSubmit"] == [{"hooks": [{"type": "command",
                                                   "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session-card.py" --remind || true'}]}], data["hooks"]["UserPromptSubmit"]
-    for script in ("ledger-capture.sh", "agent-route.py", "session-card.py"):
+    for script in ("ledger-capture.sh", "agent-route.py", "session-card.py", "contract-guard.py"):
         assert os.access(PLUGIN / "scripts" / script, os.X_OK), f"{script} is not executable"
 
 
