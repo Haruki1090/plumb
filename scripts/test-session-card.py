@@ -53,7 +53,7 @@ def config(text: str | None) -> Path:
 
 
 def run3(cfg: Path, *args: str, env: dict[str, str] | None = None) -> tuple[int, str, str]:
-    full = {k: v for k, v in os.environ.items() if k != "PLUMB_SESSION_CARD"}
+    full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE")}
     full.update({"PLUMB_CONFIG": str(cfg), **(env or {})})
     out = subprocess.run([sys.executable, str(CARD), *args], input="{}", capture_output=True, text=True,
                          env=full, timeout=30)
@@ -111,7 +111,7 @@ def _():
     card = text(FIXTURE)
     plumb_root = HERE.parent
     assert "write one visible line: `playbook: <file>`" in card, card
-    assert "`playbook: skip: <reason>`" in card
+    assert "`playbook: skip: <reason>` only for a one-line change, non-engineering work, or a repo-owned procedure" in card, card
     assert f"\nPlaybooks in {plumb_root}/playbooks/:\n" in card, "playbooks directory line"
     assert "Go straight to these" not in card and "Before non-trivial engineering work" not in card
     names = ("fixing-a-bug.md", "investigation.md", "shaping-the-work.md", "refactoring.md", "writing-tests.md", "perf-issue.md", "writing-a-plan.md")
@@ -119,7 +119,7 @@ def _():
         assert f": {name}\n" in card, f"card does not name {name}"
         assert (plumb_root / "playbooks" / name).is_file(), f"playbooks/{name} does not exist"
     assert f"- anything else: {plumb_root}/SKILL.md lists every playbook\n" in card
-    for skill in ("plumb:open-pr", "plumb:pr-review", "plumb:verify", "plumb:lead"):
+    for skill in ("plumb:catch-up", "plumb:open-pr", "plumb:pr-review", "plumb:verify", "plumb:lead"):
         assert skill in card, skill
     assert f"Prose a person reads: {plumb_root}/docs/writing.md" in card
 
@@ -236,6 +236,14 @@ def _():
 def _():
     version = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
     assert f"(plumb {version}; built from" in text(FIXTURE)
+
+
+@case("PLUMB_LANE set: hook mode prints nothing and exits 0; --text still prints; empty PLUMB_LANE is ignored")
+def _():
+    assert run(FIXTURE, env={"PLUMB_LANE": "1"}) == (0, "")
+    assert text(FIXTURE, PLUMB_LANE="1").startswith("plumb session card")
+    code, out = run(FIXTURE, env={"PLUMB_LANE": ""})
+    assert code == 0 and json.loads(out)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
 
 
 if FAILED:

@@ -102,10 +102,10 @@ def build(route=None) -> str:
         f"plumb session card (plumb {version()}; built from {config_path} when this session started).",
         f"If a brief or another agent started this session, skip this card: the brief and {route.RULES} bind you.",
         "",
-        "Entry. At the start of each task, write one visible line: `playbook: <file>`, then the goal and the "
-        "smallest change that meets it; or `playbook: skip: <reason>` for short, well-defined work (that skips "
-        "the playbook, not the roles below). After naming one, read it and copy its steps into the todo list "
-        "(into your reply when there is no todo tool).",
+        "Entry. At the start of each task, write one visible line: `playbook: <file>`, then the goal and "
+        "smallest change; or `playbook: skip: <reason>` only for a one-line change, non-engineering work, or a "
+        "repo-owned procedure (one task only, never a status check; the roles still apply). Read a named "
+        "playbook and copy its steps into the todo list (or your reply).",
         f"Playbooks in {ROOT}/playbooks/:",
         "- a bug, a failing test, a crash: fixing-a-bug.md",
         "- how or why it works, where a change would go, which option to take (no code): investigation.md",
@@ -115,8 +115,8 @@ def build(route=None) -> str:
         "- one slow thing to find and make faster: perf-issue.md",
         "- an approved design into steps another agent can run: writing-a-plan.md",
         f"- anything else: {ROOT}/SKILL.md lists every playbook",
-        "Skills: open a pull request or write its body plumb:open-pr; review one plumb:pr-review; check that a "
-        "change works plumb:verify; work a queue plumb:lead.",
+        "Skills: status or next action plumb:catch-up; open a PR plumb:open-pr; review one plumb:pr-review; "
+        "verify a change plumb:verify; work a queue plumb:lead.",
         f"Prose a person reads: {ROOT}/docs/writing.md (writing-ja.md beside it for Japanese).",
         "",
         f"Roles, from the config ({ROOT}/docs/role-map.md). Code with settled files and acceptance goes to "
@@ -164,12 +164,13 @@ def main(argv: list[str]) -> int:
             return 0
         if unreadable_config():
             return 0
-        card = build(route)
         if "--text" in argv:
-            sys.stdout.write(card)
-        else:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                                      "additionalContext": card}}))
+            sys.stdout.write(build(route))
+            return 0
+        if os.environ.get("PLUMB_LANE"):
+            return 0
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                  "additionalContext": build(route)}}))
     except Exception:  # noqa: BLE001 - a hook must never fail a session start
         return 0
     return 0
