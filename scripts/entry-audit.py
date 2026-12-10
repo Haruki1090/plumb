@@ -33,6 +33,10 @@ GIT_VALUE_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--e
 SKIP = re.compile(r"skip\s*:", re.I)
 FIRST_WORD_EDGES = "`*_'\"()[]<>{},.;:"
 SKILL_NAME = re.compile(r"plumb:[A-Za-z0-9\-]+$")
+LANE_BRIEF = re.compile(
+    r"(?:^|[\s'\"`(])(?:\S*brief[^/\s'\"`)]*\.md|\S*\.plumb/run/\S*(?:brief|lane)\S*\.md)(?![A-Za-z0-9._/-])",
+    re.I,
+)
 OTHER = "(not a plumb playbook)"
 UNKNOWN = "unknown"
 
@@ -47,6 +51,8 @@ ROWS = (
     ("no_line", "no line"),
     ("changed", "changed files or delegated"),
     ("judge", "  with a judge line"),
+    ("work_turns", "turns that changed files or delegated"),
+    ("work_turns_line", "  with a playbook line"),
 )
 
 
@@ -166,11 +172,16 @@ def first_word(value):
     return m.group(1) if m else (value.split() or [""])[0].strip(FIRST_WORD_EDGES)
 
 
+def is_lane(first_human):
+    first = (first_human.splitlines() or [""])[0]
+    return "worker-rules.md" in first or first.lstrip().startswith("# Lane ") or bool(LANE_BRIEF.search(first_human))
+
+
 def read_session(path, since, until, eval_prompts):
     """One transcript in, one row out; or (None, reason) when it is not a session of the period."""
     records = 0
     first, cwd = None, "/"
-    calls, texts, first_human, card, version = [], [], None, False, None
+    calls, texts, turns, first_human, card, version = [], [], [], None, False, None
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
@@ -197,12 +208,23 @@ def read_session(path, since, until, eval_prompts):
                     if not isinstance(b, dict):
                         continue
                     if b.get("type") == "text":
-                        texts.append(str(b.get("text") or ""))
+                        text = str(b.get("text") or "")
+                        texts.append(text)
+                        if turns:
+                            turns[-1]["texts"].append(text)
                     elif b.get("type") == "tool_use":
-                        calls.append((b.get("name"), b.get("input") if isinstance(b.get("input"), dict) else {}, cwd))
+                        name = b.get("name")
+                        inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+                        calls.append((name, inp, cwd))
+                        if turns and (name in CHANGE_TOOLS or name in DELEGATE_TOOLS
+                                      or (name == "Bash" and git_commits(str(inp.get("command") or "")))):
+                            turns[-1]["worked"] = True
                 continue
-            if first_human is None:
-                first_human = human_text(d)
+            htext = human_text(d)
+            if htext is not None:
+                if first_human is None:
+                    first_human = htext
+                turns.append({"texts": [], "worked": False})
             is_card, card_version = hook_card(d)
             if is_card:
                 card = True
@@ -230,10 +252,12 @@ def read_session(path, since, until, eval_prompts):
                     path_version = ver
 
     known = {os.path.basename(p) for p in glob.glob(str(ROOT / "playbooks" / "*.md"))}
+    known_skills = {"plumb"}
     for pdir in dirs:
         known.update(os.path.basename(p) for p in glob.glob(os.path.join(pdir, "playbooks", "*.md")))
+        known_skills.update(f"plumb:{Path(p).parent.name}" for p in glob.glob(os.path.join(pdir, "skills", "*", "SKILL.md")))
     named, named_skill, skipped, any_line = [], [], False, False
-    for text_line in "\n".join(texts).splitlines():
+    for text_line in unfenced_lines(texts):
         value = line_value(PLAYBOOK_LINE, text_line)
         if value is None:
             continue
@@ -263,6 +287,7 @@ def read_session(path, since, until, eval_prompts):
         "id": clean(Path(path).stem, "0-9A-Za-z_-"),
         "records": records,
         "version": version or path_version or UNKNOWN,
+        "lane": is_lane(first_human),
         "card": card,
         "named": named,
         "named_skill": named_skill,
@@ -275,6 +300,12 @@ def read_session(path, since, until, eval_prompts):
         "delegated": delegated,
         "worked": changed or delegated,
         "judge": judge,
+        "work_turns": sum(t["worked"] for t in turns),
+        "work_turns_line": sum(
+            t["worked"] and any(line_value(PLAYBOOK_LINE, ln) is not None for ln in unfenced_lines(t["texts"]))
+            for t in turns
+        ),
+        "skills_opened": sorted({o[6:] for o in opened if o.startswith("skill:") and o[6:] in known_skills}),
     }, None
 
 
@@ -293,6 +324,7 @@ def transcripts(dirs, since):
 def column(sessions):
     n_named = [s for s in sessions if s["named"]]
     not_opened = Counter(f for s in sessions for f in s["not_opened"])
+    skills = Counter(sk for s in sessions for sk in s["skills_opened"])
     return {
         "sessions": len(sessions),
         "card": sum(s["card"] for s in sessions),
@@ -305,6 +337,9 @@ def column(sessions):
         "no_line": sum(s["no_line"] for s in sessions),
         "changed": sum(s["worked"] for s in sessions),
         "judge": sum(s["worked"] and s["judge"] for s in sessions),
+        "work_turns": sum(s["work_turns"] for s in sessions),
+        "work_turns_line": sum(s["work_turns_line"] for s in sessions),
+        "skills_opened": dict(sorted(skills.items(), key=lambda kv: (-kv[1], kv[0]))),
         "not_opened_files": dict(sorted(not_opened.items(), key=lambda kv: (-kv[1], kv[0]))),
         "not_opened_sessions": [s["id"] for s in sessions if s["not_opened"]],
         "no_line_sessions": [s["id"] for s in sessions if s["no_line"]],
@@ -316,18 +351,22 @@ def vkey(v):
 
 
 def report(sessions, excluded, since, until):
-    versions = sorted({s["version"] for s in sessions}, key=vkey)
-    cols = {v: column([s for s in sessions if s["version"] == v]) for v in versions}
-    cols["all"] = column(sessions)
+    owner = [s for s in sessions if not s["lane"]]
+    versions = sorted({s["version"] for s in owner}, key=vkey)
+    cols = {v: column([s for s in owner if s["version"] == v]) for v in versions}
+    cols["all"] = column(owner)
+    cols["lanes"] = column([s for s in sessions if s["lane"]])
     return {"since": since.isoformat(), "until": until.isoformat(), "excluded": excluded, "columns": cols}
 
 
 def cell(col, key):
     n = col[key]
-    if key == "sessions":
+    if key in ("sessions", "work_turns"):
         return str(n)
     if key == "judge":
         return f"{n}/{col['changed']}"
+    if key == "work_turns_line":
+        return f"{n}/{col['work_turns']}"
     text = f"{n}/{col['sessions']}"
     return text + f" ({n}/{col['named']} named)" if key == "named_opened" else text
 
@@ -335,7 +374,7 @@ def cell(col, key):
 def render(rep):
     cols = rep["columns"]
     names = list(cols)
-    out = [f"plumb entry audit {rep['since']} to {rep['until']} (local dates; first record of each session)", ""]
+    out = [f"plumb entry audit {rep['since']} to {rep['until']} (local dates; first record of each session; owner by version, lanes separate)", ""]
     labels = [label for _, label in ROWS]
     wide = max(len(x) for x in labels)
     cells = {k: [cell(cols[n], k) for n in names] for k, _ in ROWS}
@@ -346,6 +385,8 @@ def render(rep):
     allc = cols["all"]
     if allc["not_opened_files"]:
         out += ["", "named, not opened, by file: " + ", ".join(f"{f} {n}" for f, n in allc["not_opened_files"].items())]
+    if allc["skills_opened"]:
+        out.append("skills opened: " + ", ".join(f"{k} {v}" for k, v in allc["skills_opened"].items()))
     for key, label in (("not_opened_sessions", "named, not opened"), ("no_line_sessions", "no line")):
         ids = allc[key]
         if ids:

@@ -136,7 +136,8 @@ write(B, "s16-judge-no-edit", [human("what is this"), say(f"playbook: skip: a qu
 
 
 LABELS = ("sessions in the period", "with the card", "named a playbook", "named and opened it", "named, not opened",
-          "skipped, then changed files or delegated", "skipped", "no line", "changed files or delegated", "  with a judge line")
+          "skipped, then changed files or delegated", "skipped", "no line", "changed files or delegated", "  with a judge line",
+          "turns that changed files or delegated", "  with a playbook line")
 
 
 def table(out):
@@ -162,15 +163,17 @@ cols = rep["columns"]
 assert rep["excluded"] == {"eval": 1, "no human message": 1}, rep["excluded"]
 assert (rep["since"], rep["until"]) == ("2026-11-22", "2026-11-30")
 # Versions: the card's first line wins; failing that the cache path the session opened; else unknown (last).
-assert list(cols) == ["0.33.0", "0.34.0", "0.35.0", "unknown", "all"], list(cols)
-want = {  # sessions, card, named, named_opened, named_not_opened, skipped, skipped_changed, no_line, changed, judge
-    "0.33.0": (1, 0, 1, 1, 0, 0, 0, 0, 0, 0),
-    "0.34.0": (1, 1, 0, 0, 0, 1, 0, 0, 0, 0),
-    "0.35.0": (5, 5, 3, 1, 2, 1, 1, 1, 5, 2),
-    "unknown": (6, 0, 2, 1, 1, 1, 0, 2, 2, 0),
-    "all": (13, 6, 6, 3, 3, 3, 1, 3, 7, 2),
+assert list(cols) == ["0.33.0", "0.34.0", "0.35.0", "unknown", "all", "lanes"], list(cols)
+want = {  # sessions, card, named, named_opened, named_not_opened, skipped, skipped_changed, no_line, changed, judge, work_turns, work_turns_line
+    "0.33.0": (1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
+    "0.34.0": (1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0),
+    "0.35.0": (5, 5, 3, 1, 2, 1, 1, 1, 5, 2, 5, 4),
+    "unknown": (6, 0, 2, 1, 1, 1, 0, 2, 2, 0, 2, 0),
+    "all": (13, 6, 6, 3, 3, 3, 1, 3, 7, 2, 7, 4),
+    "lanes": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
-keys = ("sessions", "card", "named", "named_opened", "named_not_opened", "skipped", "skipped_changed", "no_line", "changed", "judge")
+keys = ("sessions", "card", "named", "named_opened", "named_not_opened", "skipped", "skipped_changed", "no_line",
+        "changed", "judge", "work_turns", "work_turns_line")
 for name, nums in want.items():
     assert tuple(cols[name][k] for k in keys) == nums, (name, [cols[name][k] for k in keys])
 # The sidechain's edit and playbook line are not the main session's: S8 is counted, with no line and no change.
@@ -183,22 +186,24 @@ assert cols["all"]["no_line_sessions"] == ["s4-no-line", "s14-changed-no-judge",
 # The table: one cell per column, n/sessions, and named-and-opened also over named.
 t = table(out)
 assert set(t) == set(LABELS), sorted(t)
-assert t["sessions in the period"] == ["1", "1", "5", "6", "13"], t
-assert t["with the card"] == ["0/1", "1/1", "5/5", "0/6", "6/13"], t
-assert t["named a playbook"] == ["1/1", "0/1", "3/5", "2/6", "6/13"], t
-assert t["named and opened it"] == ["1/1 (1/1 named)", "0/1 (0/0 named)", "1/5 (1/3 named)", "1/6 (1/2 named)", "3/13 (3/6 named)"], t
-assert t["named, not opened"] == ["0/1", "0/1", "2/5", "1/6", "3/13"], t
-assert t["skipped"] == ["0/1", "1/1", "1/5", "1/6", "3/13"], t
-assert t["skipped, then changed files or delegated"] == ["0/1", "0/1", "1/5", "0/6", "1/13"], t
-assert t["no line"] == ["0/1", "0/1", "1/5", "2/6", "3/13"], t
+assert t["sessions in the period"] == ["1", "1", "5", "6", "13", "0"], t
+assert t["with the card"] == ["0/1", "1/1", "5/5", "0/6", "6/13", "0/0"], t
+assert t["named a playbook"] == ["1/1", "0/1", "3/5", "2/6", "6/13", "0/0"], t
+assert t["named and opened it"] == ["1/1 (1/1 named)", "0/1 (0/0 named)", "1/5 (1/3 named)", "1/6 (1/2 named)", "3/13 (3/6 named)", "0/0 (0/0 named)"], t
+assert t["named, not opened"] == ["0/1", "0/1", "2/5", "1/6", "3/13", "0/0"], t
+assert t["skipped"] == ["0/1", "1/1", "1/5", "1/6", "3/13", "0/0"], t
+assert t["skipped, then changed files or delegated"] == ["0/1", "0/1", "1/5", "0/6", "1/13", "0/0"], t
+assert t["no line"] == ["0/1", "0/1", "1/5", "2/6", "3/13", "0/0"], t
 # The judge rows: sessions that changed files or delegated (over all sessions), then how many of those wrote a
 # `judge:` line in the main session (over that count). A judge line in a sidechain, or in a session that changed
 # nothing, is not counted; a prose mention of "judge" is not a line.
-assert t["changed files or delegated"] == ["0/1", "0/1", "5/5", "2/6", "7/13"], t
-assert t["  with a judge line"] == ["0/0", "0/0", "2/5", "0/2", "2/7"], t
+assert t["changed files or delegated"] == ["0/1", "0/1", "5/5", "2/6", "7/13", "0/0"], t
+assert t["  with a judge line"] == ["0/0", "0/0", "2/5", "0/2", "2/7", "0/0"], t
+assert t["turns that changed files or delegated"] == ["0", "0", "5", "2", "7", "0"], t
+assert t["  with a playbook line"] == ["0/0", "0/0", "4/5", "0/2", "4/7", "0/0"], t
 assert cols["all"]["changed"] == 7 and cols["all"]["judge"] == 2, cols["all"]
 header = out.splitlines()[2].split()
-assert header == ["0.33.0", "0.34.0", "0.35.0", "unknown", "all"], header
+assert header == ["0.33.0", "0.34.0", "0.35.0", "unknown", "all", "lanes"], header
 assert "named, not opened, by file: (not a plumb playbook) 1, investigation.md 1, writing-tests.md 1" in out, out
 assert "no line, sessions: s4-no-line" in out and "not counted: eval 1, no human message 1" in out, out
 
@@ -214,7 +219,7 @@ rn = run("--since", "2026-11-22", "--projects-dir", str(work / "projNow"), "--js
 assert rn.returncode == 0 and json.loads(rn.stdout)["columns"]["all"]["skipped"] == 1, rn.stdout + rn.stderr
 # A period with nothing in it is a table of zeros, not an error.
 r0 = run("--since", "2025-01-01", "--until", "2025-01-02", "--projects-dir", str(work / A))
-assert r0.returncode == 0 and "not counted: none" in r0.stdout and table(r0.stdout)["sessions in the period"] == ["0"], r0.stdout
+assert r0.returncode == 0 and "not counted: none" in r0.stdout and table(r0.stdout)["sessions in the period"] == ["0", "0"], r0.stdout
 
 # The wrapper runs the same script.
 rw = run(*base, command=[wrapper])
@@ -244,30 +249,30 @@ def hook(text, event="SessionStart", kind="hook_success"):
 
 # 1. The card is the SessionStart hook's output and nothing else; its version is X.Y.Z or unknown.
 c = one("f1-off", [hook("plumb session card is off (session.card off)"), human("hi"), say("ok")])["columns"]
-assert list(c) == ["unknown", "all"] and c["all"]["card"] == 0, c
+assert list(c) == ["unknown", "all", "lanes"] and c["all"]["card"] == 0, c
 c = one("f1-quoted", [human("plumb session card (plumb 9.9.9-UNIQUE-QUOTED; x"), say("ok")])["columns"]
-assert list(c) == ["unknown", "all"] and c["all"]["card"] == 0, c
+assert list(c) == ["unknown", "all", "lanes"] and c["all"]["card"] == 0, c
 c = one("f1-user-attachment", [rec("attachment", attachment={"type": "queued_command", "prompt": "plumb session card (plumb 1.2.3; x"}),
                                human("hi")])["columns"]
 assert c["all"]["card"] == 0, c
 c = one("f1-pretool", [hook("plumb session card (plumb 1.2.3; x", event="PreToolUse"), human("hi")])["columns"]
-assert c["all"]["card"] == 0 and list(c) == ["unknown", "all"], c
+assert c["all"]["card"] == 0 and list(c) == ["unknown", "all", "lanes"], c
 c = one("f1-rc", [hook("noise\nplumb session card (plumb 1.2.3-UNIQUE-QUOTED; x"), human("hi")])["columns"]
-assert list(c) == ["unknown", "all"] and c["all"]["card"] == 1, c
+assert list(c) == ["unknown", "all", "lanes"] and c["all"]["card"] == 1, c
 c = one("f1-ok", [hook("noise\nplumb session card (plumb 1.2.3; x"), human("hi")])["columns"]
-assert list(c) == ["1.2.3", "all"] and c["all"]["card"] == 1, c
+assert list(c) == ["1.2.3", "all", "lanes"] and c["all"]["card"] == 1, c
 c = one("f1-pathver", [human("hi"), say("playbook: fixing-a-bug.md"), tool("Read", {"file_path": str(cache.parent / "UNIQUE-QUOTED" / "playbooks/fixing-a-bug.md")})])["columns"]
-assert list(c) == ["unknown", "all"], c
+assert list(c) == ["unknown", "all", "lanes"], c
 
 # The real hook record: stdout is JSON whose additionalContext holds the card; a system record of
 # another subtype that carries the line (a scheduled prompt, a summary) is not the card.
 real = json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                    "additionalContext": "plumb session card (plumb 0.35.0; built from x).\nIf a brief"}})
 c = one("f1-json", [hook(real), human("hi"), say("ok")])["columns"]
-assert list(c) == ["0.35.0", "all"] and c["all"]["card"] == 1, c
+assert list(c) == ["0.35.0", "all", "lanes"] and c["all"]["card"] == 1, c
 c = one("f1-system", [rec("system", subtype="scheduled_task_fire", prompt="plumb session card (plumb 7.7.7; x"),
                       human("hi"), say("ok")])["columns"]
-assert list(c) == ["unknown", "all"] and c["all"]["card"] == 0, c
+assert list(c) == ["unknown", "all", "lanes"] and c["all"]["card"] == 0, c
 
 # 2. The named file is the first word after `playbook:`; a later .md is part of the goal.
 for line in ("playbook: fixing-a-bug.md - fix it and note it in CHANGELOG.md", "playbook: `fixing-a-bug.md`, then CHANGELOG.md",
@@ -303,6 +308,52 @@ write("f5-eval", "dup-eval", [human(EVAL_PROMPT)], proj="-dir-a")
 write("f5-eval", "dup-eval", [human(EVAL_PROMPT)], proj="-dir-b")
 r5 = run("--since", "2026-11-22", "--until", "2026-11-30", "--projects-dir", str(work / "f5-eval"), "--json")
 assert json.loads(r5.stdout)["excluded"] == {"eval": 1}, r5.stdout
+
+# 6. Lanes are counted apart from owner sessions; per-turn work counts edits and delegations per human turn;
+#    only bundled plumb skill names appear in skills_opened.
+L = "projLanes"
+write(L, "lane-rules", [
+    card_hook("0.35.0"), human("Read /plugin/docs/worker-rules.md first; it binds this task.\n\nFix it."),
+    say("playbook: skip: lane"), tool("Edit", {"file_path": "/x"})])
+write(L, "lane-brief-path", [
+    card_hook("0.35.0"), human("/repo/.plumb/run/t/gemini-brief.md を読んで、その通りに実行してください。"),
+    say("Done."), tool("Edit", {"file_path": "/x"})])
+write(L, "lane-heading", [
+    card_hook("0.35.0"), human("# Lane 4: fix parser\n\n## Range\nparser.py"),
+    tool("Agent", {"subagent_type": "Explore", "prompt": "read"})])
+write(L, "owner-multi", [
+    card_hook("0.35.0"),
+    human("status and next action please"),
+    tool("Skill", {"skill": "plumb:catch-up"}),
+    tool("Skill", {"skill": f"plumb:{NAME_SECRET}"}),
+    say("playbook: skip: status check"),
+    human("now fix the bug"),
+    say("Editing the file."),
+    tool("Edit", {"file_path": "/x"}),
+    human("now add tests"),
+    say("playbook: writing-tests.md"),
+    tool("Agent", {"subagent_type": "implementer", "prompt": "test"})])
+write(L, "owner-fenced", [
+    card_hook("0.35.0"), human("edit it"),
+    say("```\nplaybook: fixing-a-bug.md\n```"),
+    tool("Edit", {"file_path": "/x"})])
+rl_text = run("--since", "2026-11-22", "--until", "2026-11-30", "--projects-dir", str(work / L))
+rl_json = run("--since", "2026-11-22", "--until", "2026-11-30", "--projects-dir", str(work / L), "--json")
+assert rl_text.returncode == 0 and rl_json.returncode == 0, rl_text.stderr + rl_json.stderr
+for text in (rl_text.stdout, rl_json.stdout):
+    assert NAME_SECRET not in text, text
+lcols = json.loads(rl_json.stdout)["columns"]
+assert list(lcols) == ["0.35.0", "all", "lanes"], list(lcols)
+assert lcols["all"]["sessions"] == 2 and lcols["lanes"]["sessions"] == 3, lcols
+assert lcols["lanes"]["card"] == 3 and lcols["lanes"]["no_line"] == 2 and lcols["lanes"]["skipped_changed"] == 1, lcols["lanes"]
+assert lcols["all"]["no_line_sessions"] == ["owner-fenced"], lcols["all"]["no_line_sessions"]
+assert (lcols["all"]["work_turns"], lcols["all"]["work_turns_line"]) == (3, 1), lcols["all"]
+assert (lcols["lanes"]["work_turns"], lcols["lanes"]["work_turns_line"]) == (3, 1), lcols["lanes"]
+assert lcols["all"]["skills_opened"] == {"plumb:catch-up": 1}, lcols["all"]["skills_opened"]
+lt = table(rl_text.stdout)
+assert lt["turns that changed files or delegated"] == ["3", "3", "3"], lt
+assert lt["  with a playbook line"] == ["1/3", "1/3", "1/3"], lt
+assert "skills opened: plumb:catch-up 1" in rl_text.stdout, rl_text.stdout
 
 import shutil
 shutil.rmtree(work, ignore_errors=True)
