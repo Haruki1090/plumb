@@ -178,7 +178,7 @@ Read the full text of a principle you are applying. A summary is not enough.
 
 - **principle-prove-it-works** — Verify against the real thing. Do not settle for a proxy or for "the build passed"
 - **principle-fix-root-causes** — Trace a symptom to its root cause. Reproduce it first
-- **principle-sequence-verifiable-units** — Verify each unit before you move to the next. The ordering is itself your proof to the reviewer
+- **principle-sequence-verifiable-units** — Verify each unit before you move to the next. The ordering is itself your proof to the reviewer. In Notion, split work into tasks you can estimate and finish independently
 - **principle-gate-claims-on-evidence** — Put a gate immediately before you write "done". If you did not run it, do not claim it
 - **principle-explain-the-number** — Before a measured number enters a claim: the decision it is for, what limits it, and its run count, spread and error count
 - **principle-attack-the-premise** — When a second fix on the same assumption fails at the same gate, stop fixing and test the assumption

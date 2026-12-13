@@ -32,6 +32,26 @@ once before you start.**
   However much faster your hands got, that is how much bigger the rewind is when the red
   shows up late
 
+## Track one independently finishable result per Notion task
+
+**Could one result be recorded today while another waits until tomorrow?** Give each
+its own row before starting. Keep steps that prove a single result together. For example,
+entering credentials and seeing the home screen prove one sign-in. Installing the app,
+checking sign-in and testing a notification with a second person can finish separately.
+
+- Give each row an owner, an estimate (`Effort`), one next action and a clear completion
+  check. Link prerequisites with `Depends on`. Reuse an existing row for the same result.
+- Keep ready work in `Next`. Put work that needs someone else in `Waiting` and record the
+  `Blocker`. Set `Started at` when work on that row begins, as it moves to `Doing`.
+- Record the evidence and set `Finished at` when that row reaches `Done`. A check ends
+  when its result is recorded, even if it found a bug. Track the fix separately. A task
+  to fix the bug still needs a passing check.
+- When splitting work already in progress, preserve the original estimate and timestamps.
+  Close the completed part using evidence of when it finished. Link the remaining rows
+  and leave unstarted work untimed. Flag any change in scope or wait after starting.
+  `Actual (min)` measures elapsed time. Compare it with `Effort` only for comparable work
+  and exclude rows with changed scope or unmeasured waits from hands-on estimates.
+
 ## A green unit is not a green composition
 
 **A failure that only appears once the pieces are joined has passed through no unit check
