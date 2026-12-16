@@ -1168,6 +1168,59 @@ def _():
     assert len(sb.pending()) == 4
 
 
+@case("Codex no-op recovery state survives capture offsets without persisting arbitrary payload")
+def _():
+    sb = Sandbox("codex-noop-resume")
+    directory = sb.root / "codex"
+    directory.mkdir()
+    path = directory / "rollout-noop.jsonl"
+    first = {"input_tokens": 100, "cached_input_tokens": 60, "cache_write_input_tokens": 10,
+             "output_tokens": 20, "reasoning_output_tokens": 0, "total_tokens": 120}
+    omitted = {"input_tokens": 30, "cached_input_tokens": 20, "cache_write_input_tokens": 0,
+               "output_tokens": 5, "reasoning_output_tokens": 0, "total_tokens": 35}
+    thread = {"input_tokens": 130, "cached_input_tokens": 80, "cache_write_input_tokens": 10,
+              "output_tokens": 25, "reasoning_output_tokens": 0, "total_tokens": 155}
+    token_count = lambda total, last: {"type": "event_msg", "timestamp": "2026-10-10T00:00:05Z",
+                                       "payload": {"type": "token_count", "info": {
+                                           "total_token_usage": total, "last_token_usage": last}}}
+    lines = [
+        {"type": "session_meta", "payload": {"id": "sess-noop"}},
+        {"type": "turn_context", "payload": {"model": "gpt-test"}},
+        token_count(first, first),
+        {"type": "token_usage_record", "timestamp": "2026-10-10T00:00:06Z", "payload": {
+            "thread_id": "sess-noop", "model": "gpt-test", "usage": {**omitted, "arbitrary": SECRET},
+            "thread_token_usage": {**thread, "arbitrary": SECRET}, "arbitrary": SECRET}},
+    ]
+    path.write_text("\n".join(json.dumps(line) for line in lines) + "\n")
+    code, out, err = sb.ledger_cmd("capture", "--runtime", "codex", "--transcripts", str(directory), "--json")
+    assert code == 0 and len(sb.pending()) == 1, (code, err, sb.pending())
+    state_path = sb.ledger / "state" / "codex" / "rollout-noop.json"
+    state_text = state_path.read_text()
+    assert SECRET not in state_text and '"pending_token_usage"' in state_text, state_text
+
+    marker = {"input_tokens": 0, "cached_input_tokens": 0, "cache_write_input_tokens": 0,
+              "output_tokens": 0, "reasoning_output_tokens": 0, "total_tokens": 31_981}
+    with open(path, "a") as handle:
+        handle.write(json.dumps(token_count(first, marker)) + "\n")
+    code, out, err = sb.ledger_cmd("capture", "--runtime", "codex", "--transcripts", str(directory), "--json")
+    assert code == 0 and len(sb.pending()) == 2, (code, err, sb.pending())
+
+    last = {"input_tokens": 40, "cached_input_tokens": 30, "cache_write_input_tokens": 0,
+            "output_tokens": 6, "reasoning_output_tokens": 0, "total_tokens": 46}
+    caught_up = {"input_tokens": 170, "cached_input_tokens": 110, "cache_write_input_tokens": 10,
+                 "output_tokens": 31, "reasoning_output_tokens": 0, "total_tokens": 201}
+    with open(path, "a") as handle:
+        handle.write(json.dumps(token_count(caught_up, last)) + "\n")
+    code, out, err = sb.ledger_cmd("capture", "--runtime", "codex", "--transcripts", str(directory), "--json")
+    rows = sorted(sb.pending(), key=lambda row: row["id"])
+    assert code == 0 and [row["id"] for row in rows] == [
+        "codex:sess-noop:1", "codex:sess-noop:2", "codex:sess-noop:3"], (code, err, rows)
+    assert [(row["input"], row["cache_read"], row["output"]) for row in rows] == [
+        (30, 60, 20), (10, 20, 5), (10, 30, 6)], rows
+    saved = json.loads(state_path.read_text())["files"][str(path)]["codex"]
+    assert saved["pending_token_usage"] is None and all(value == 0 for value in saved["recovered"].values()), saved
+
+
 # ---------------------------------------------------------------- capture: reading and privacy
 
 @case("only the allowlisted fields reach a record, the pending file and the store")

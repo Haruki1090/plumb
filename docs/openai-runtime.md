@@ -112,9 +112,10 @@ records. It rejects resets, missing snapshots, and unobserved prefixes rather th
 Native input includes cached tokens; normalization separates uncached input, cache reads and cache
 writes, and does not add reasoning tokens a second time. Missing cache-write information makes those
 cost categories unavailable. Cache TTL and idle rebuild metrics remain unavailable in this format.
-This adapter supports consistent snapshots, not every native session: a captured stream also emitted
-nonzero `total_tokens` with every category zero. Such sessions fail explicitly (exit 2); do not remove
-that event or substitute a zero cost to make an evaluation pass. Its runtime semantics remain unresolved.
+A compaction marker can repeat the prior cumulative snapshot with a positive last total and zero
+classified counters. Recover that omitted usage only when a matching per-response record reconciles
+every counter with the thread total, including earlier recoveries. A missing or contradictory record
+still fails explicitly. Never drop a marker or substitute a zero cost. Its runtime semantics remain unresolved.
 The default audit mode remains Claude. See `skills/pr-review/references/bench-format.md` for scoring.
 
 ## Delegation discipline
