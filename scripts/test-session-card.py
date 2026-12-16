@@ -53,8 +53,8 @@ def config(text: str | None) -> Path:
 
 
 def run3(cfg: Path, *args: str, env: dict[str, str] | None = None, stdin: str = "{}") -> tuple[int, str, str]:
-    full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE")}
-    full.update({"PLUMB_CONFIG": str(cfg), **(env or {})})
+    full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE", "PLUMB_RUNTIME", "CODEX_THREAD_ID")}
+    full.update({"PLUMB_RUNTIME": "claude", "PLUMB_CONFIG": str(cfg), **(env or {})})
     out = subprocess.run([sys.executable, str(CARD), *args], cwd=ROOT, input=stdin, capture_output=True, text=True,
                          env=full, timeout=30)
     return out.returncode, out.stdout, out.stderr
@@ -69,6 +69,34 @@ def text(cfg: Path, **env: str) -> str:
     code, out = run(cfg, "--text", env=env)
     assert code == 0, f"exit {code}"
     return out
+
+
+@case("Codex uses native roles, with configured bulk and no Claude implementation command")
+def _():
+    card = text(FIXTURE, PLUMB_RUNTIME="codex")
+    for name in ("plumb_worker", "plumb_explorer", "plumb_judge", "plumb_verifier", "bulk-cli", "judge-cli"):
+        assert name in card, name
+    for name in ("worker-cli", "subagent_type", "sonnet", "general-purpose"):
+        assert name not in card, name
+    assert "plumb_bulk" in text(config(""), PLUMB_RUNTIME="codex")
+    assert "worker-cli" in text(FIXTURE, CODEX_THREAD_ID="nested", PLUMB_RUNTIME="claude")
+    assert "Effort budget: small" in text(config("effort.budget = small"))
+    assert "Effort budget:" not in text(config("effort.budget = typo"))
+
+
+@case("automatic runtime detection prefers installed cache over inherited thread variables")
+def _():
+    import runpy
+    from unittest.mock import patch
+    detect = runpy.run_path(str(CARD))["is_codex"]
+    with patch.dict(os.environ, {"CODEX_HOME": "/x", "CLAUDE_CONFIG_DIR": "/y"}, clear=True):
+        with patch.dict(detect.__globals__, {"ROOT": "/x/plugins/cache/plumb"}):
+            assert detect()
+        os.environ["CODEX_THREAD_ID"] = "nested"
+        with patch.dict(detect.__globals__, {"ROOT": "/y/plugins/cache/plumb"}):
+            assert not detect()
+        with patch.dict(detect.__globals__, {"ROOT": "/checkout"}):
+            assert detect()
 
 
 @case("empty config: a card with every role unset and no worker block")
@@ -307,7 +335,7 @@ def _():
         '[code_policy]\nmode = "report"\n',
         encoding="utf-8",
     )
-    full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE")}
+    full = {k: v for k, v in os.environ.items() if k not in ("PLUMB_SESSION_CARD", "PLUMB_LANE", "PLUMB_RUNTIME", "CODEX_THREAD_ID")}
     full["PLUMB_CONFIG"] = str(FIXTURE)
     done = subprocess.run([sys.executable, str(CARD), "--text"], cwd=repo, capture_output=True, text=True,
                           env=full, timeout=30)

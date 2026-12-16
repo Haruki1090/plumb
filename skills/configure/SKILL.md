@@ -80,3 +80,11 @@ offer; do not start it.
   health (`plumb:doctor`); it only writes the keys they read.
 - It does not log in to anything, install a tool, or start a delegate to test a role.
 - It does not edit another file to make a key take effect.
+
+## Effort and role preview
+
+When asked for a reasoning budget, offer small, medium, large or unchanged. Use the effort
+ladder in docs/role-map.md. Show the before and after for each selectable role and mark fixed
+roles. Persist only the chosen `effort.budget` key through the same config procedure.
+Show the resulting routes with `python3 scripts/session-card.py --text` from the plugin root.
+Check that no custom command or explicit model was changed.

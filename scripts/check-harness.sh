@@ -556,15 +556,17 @@ fi
 #     playbooks named in one hop), rounded up to 2,400, plus 100.
 CARD_CAP=2500
 if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ] && [ -f "$root/scripts/fixtures/session-card.config" ]; then
-  card_bytes=$( (cd "$root" && PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null) \
-    | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')
-  if [ "${card_bytes:-0}" -eq 0 ]; then
-    note "NG" "session card: the fixture config produced no card"; fail=1
-  elif [ "$card_bytes" -le "$CARD_CAP" ]; then
-    note "ok" "session card within its byte cap (${card_bytes} / ${CARD_CAP} bytes)"
-  else
-    note "NG" "session card over its byte cap (${card_bytes} / ${CARD_CAP} bytes)"; fail=1
-  fi
+  for runtime in claude codex; do
+    card_bytes=$( (cd "$root" && PLUMB_RUNTIME="$runtime" PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null) \
+      | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')
+    if [ "${card_bytes:-0}" -eq 0 ]; then
+      note "NG" "session card: the fixture config produced no card"; fail=1
+    elif [ "$card_bytes" -le "$CARD_CAP" ]; then
+      note "ok" "session card within its byte cap ($runtime: ${card_bytes} / ${CARD_CAP} bytes)"
+    else
+      note "NG" "session card over its byte cap ($runtime: ${card_bytes} / ${CARD_CAP} bytes)"; fail=1
+    fi
+  done
 else
   note "--" "session card cap: skipped, python3, scripts/session-card.py or its fixture is unavailable"
 fi
