@@ -2,6 +2,17 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## [0.41.1] - 2026-12-15
+
+- Prevent the verification fixture from launching three nested selftest runs through doctor.
+  Keep its checks for a valid file, a missing file and a directory.
+
+## [0.41.0] - 2026-12-15
+
+- Route native roles by runtime and expose explicit controls for planning, improvement and review.
+- Audit role launches separately from declarations. Show failing selftest names in doctor.
+- See [the local upgrade and verification notes](docs/releases/v0.41.0.md).
+
 ## [0.40.0] - 2026-12-10
 
 ### Added
