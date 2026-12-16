@@ -172,9 +172,14 @@ def first_word(value):
     return m.group(1) if m else (value.split() or [""])[0].strip(FIRST_WORD_EDGES)
 
 
+RUN_INSTRUCTION = re.compile(
+    r"^Read [^\n]*?\.plumb/run/[^\n]+\.md and follow it precisely[.]?$", re.I)
+
+
 def is_lane(first_human):
     first = (first_human.splitlines() or [""])[0]
-    return "worker-rules.md" in first or first.lstrip().startswith("# Lane ") or bool(LANE_BRIEF.search(first_human))
+    return ("worker-rules.md" in first or first.lstrip().startswith("# Lane ")
+            or bool(LANE_BRIEF.search(first_human)) or bool(RUN_INSTRUCTION.fullmatch(first.strip())))
 
 
 def read_session(path, since, until, eval_prompts):
