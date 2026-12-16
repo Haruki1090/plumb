@@ -255,3 +255,9 @@ The Japanese original is frozen at the tag `v0.5.0-ja` and is not maintained:
 ## License
 
 MIT
+
+## Explicit controls
+
+Start with `/plumb:mode` in Claude Code or `$plumb:mode` in Codex. See the
+[control guide](docs/controls.md) for prompt refinement, competing implementations,
+recurring mistakes, effort settings and local routing reports.

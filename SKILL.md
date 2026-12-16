@@ -192,3 +192,9 @@ Read the full text of a principle you are applying. A summary is not enough.
 ### Meta
 
 - **principle-encode-lessons-in-structure** — If you have written the same instruction twice, make it a lint, a check, or a script instead of prose
+
+## Owner-selected controls
+
+See [the control guide](docs/controls.md) for explicit requests including mode, sharpen,
+arena, swarm, correct and route-audit. Honor the requested control's output boundary.
+Keep the automatic routes above for ordinary work.

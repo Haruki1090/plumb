@@ -307,3 +307,17 @@ Pass the attempt number and head from `collect` as `--attempt` and `--head` to `
 `adjudicate`. Record passes on that attempt before closing it, including manual acceptance items.
 A failing observation without a cause can be classified by recording that failed item again
 with `--cause`. Use `plumb-lane status` to read and repair the replayed table even when a lane is held.
+
+## Effort budget
+
+Set `effort.budget` in the existing role configuration. Leave it unset for the runtime defaults.
+For a role whose effort can be selected, start with the role's normal level on the ladder
+low, medium, high, xhigh. Large keeps it, medium moves down one step and small moves down two,
+with a floor of low. Preserve an explicit owner choice, fixed agent definition or command.
+If a level is unavailable, use the nearest supported level below it and report the actual level.
+If none fits, keep the runtime setting and say so. This is guidance for selectable roles, not
+a billing cap. Never lower the required checks or remove a verification step to meet it.
+
+The Codex card uses the native roles from [the adapter](openai-runtime.md). It does not
+read the Claude implementer or explorer settings. An explicit `PLUMB_RUNTIME=claude` or
+`PLUMB_RUNTIME=codex` takes priority over the plugin cache location, then CODEX_THREAD_ID.

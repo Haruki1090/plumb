@@ -1210,7 +1210,9 @@ def _():
 @case("plumb-doctor: verify.thresholds must be a file, the way commands must resolve")
 def _():
     home = fresh("home")
-    env = {**GIT_ENV, "HOME": str(home), "PLUMB_CONFIG": str(home / "config")}
+    # Only the threshold diagnostics are under test. Do not start another selftest per fixture.
+    env = {**GIT_ENV, "HOME": str(home), "PLUMB_CONFIG": str(home / "config"),
+           "PLUMB_IN_SELFTEST": "1"}
     def contract_lines(repo):
         done = subprocess.run(["bash", str(PLUGIN / "scripts" / "doctor.sh")], cwd=repo, capture_output=True, text=True, env={**os.environ, **env})
         return [l for l in done.stdout.splitlines() if "verify." in l]

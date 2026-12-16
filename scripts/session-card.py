@@ -35,7 +35,7 @@ ROOT = os.path.dirname(HERE)
 ALIASES = ("sonnet", "opus", "haiku", "fable")
 DEFAULT_CONFIG = "~/.claude/plumb/config"
 REMINDER = (
-    "plumb: a new task, or work grown past an earlier skip? Write `playbook: <file>` and open it. Status or "
+    "plumb: new task, changed goal or work beyond a skip? Write `playbook: <file>` and open it. Status or "
     "next action: `plumb:catch-up`, not a skip. `playbook: skip: <reason>` only for a one-line change, "
     "non-engineering work, or a repo-owned procedure. Otherwise continue the current task."
 )
@@ -140,11 +140,42 @@ def explorer(route) -> str:
     return 'Agent subagent_type "Explore" (main session\'s model)'
 
 
+def is_codex() -> bool:
+    runtime = os.environ.get("PLUMB_RUNTIME")
+    if runtime in ("claude", "codex"):
+        return runtime == "codex"
+    # Nested CLI processes can inherit the parent's environment. Prefer the installed root.
+    for home, default, codex in (("CODEX_HOME", "~/.codex", True), ("CLAUDE_CONFIG_DIR", "~/.claude", False)):
+        cache = os.path.expanduser(os.environ.get(home) or default)
+        if ROOT.startswith(os.path.join(cache, "plugins", "cache") + os.sep):
+            return codex
+    return bool(os.environ.get("CODEX_THREAD_ID"))
+
+
 def build(route=None) -> str:
     """The card text for this machine's config. Raises on a broken install; the caller prints nothing."""
     route = route or load_route()
     config_path = os.environ.get("PLUMB_CONFIG") or DEFAULT_CONFIG
-    types = sorted(route.rules_types())
+    codex = is_codex()
+    types = [] if codex else sorted(route.rules_types())
+    budget = route.config("effort.budget")
+    roles = [
+        f"Codex roles ({ROOT}/docs/openai-runtime.md). Delegate only on user request or when the active "
+        "playbook calls for a role. Keep integration and verification in the main thread.",
+        "- implementer: plumb_worker (bounded code changes)",
+        "- explorer: plumb_explorer (read-only)",
+        "- verifier: plumb_verifier (base and head observations)",
+        "- same-family review: plumb_judge. For cross-family judgment verify the configured family first, "
+        "otherwise report judge: skip: with the reason.",
+    ] if codex else [
+        f"Roles, from the config ({ROOT}/docs/role-map.md). Code with settled files and acceptance goes to "
+        "the implementer; the main session keeps design, verification and integration:",
+        f"- implementer: {implementer(route)}",
+        f"- explorer: {explorer(route)}",
+    ]
+    bulk = command_role(route, "role.bulk")
+    if codex and not route.config("role.bulk"):
+        bulk = "plumb_bulk after the independence check"
     lines = [
         f"plumb session card (plumb {version()}; built from {config_path} when this session started).",
         f"If a brief or another agent started this session, skip this card: the brief and {route.RULES} bind you.",
@@ -154,32 +185,38 @@ def build(route=None) -> str:
         "repo-owned procedure (one task only, never a status check; the roles still apply). Read a named "
         "playbook and copy its steps into the todo list (or your reply).",
         f"Playbooks in {ROOT}/playbooks/:",
-        "- a bug, a failing test, a crash: fixing-a-bug.md",
-        "- how or why it works, where a change would go, which option to take (no code): investigation.md",
-        "- what to build is still open: shaping-the-work.md",
-        "- change the structure, keep the behavior: refactoring.md",
+        "- bug, failing test or crash: fixing-a-bug.md",
+        "- how, why, where or which (read-only): investigation.md",
+        "- open scope: shaping-the-work.md",
+        "- preserve behavior: refactoring.md",
         "- write or repair tests: writing-tests.md",
-        "- one slow thing to find and make faster: perf-issue.md",
-        "- an approved design into steps another agent can run: writing-a-plan.md",
+        "- one slowdown: perf-issue.md",
+        "- plan an approved design: writing-a-plan.md",
         f"- anything else: {ROOT}/SKILL.md lists every playbook",
         "Skills: status or next action plumb:catch-up; open a PR plumb:open-pr; review one plumb:pr-review; "
         "verify a change plumb:verify; work a queue plumb:lead.",
         f"Prose a person reads: {ROOT}/docs/writing.md (writing-ja.md beside it for Japanese).",
         "",
-        f"Roles, from the config ({ROOT}/docs/role-map.md). Code with settled files and acceptance goes to "
-        "the implementer; the main session keeps design, verification and integration:",
-        f"- implementer: {implementer(route)}",
-        f"- explorer: {explorer(route)}",
+        "Manual controls: plumb:mode, plumb:correct, plumb:arena.",
+        *roles,
         f"- judge: {command_role(route, 'role.judge', judge=True)}",
         f"- architect: {command_role(route, 'role.architect')}",
         f"- final: {command_role(route, 'role.final')}",
         f"- complex: {command_role(route, 'role.complex')}",
         f"- draft: {command_role(route, 'role.draft')}",
-        f"- bulk: {command_role(route, 'role.bulk')}",
+        f"- bulk: {bulk}",
         f"- pane driver: {route.config('pane.driver') or 'unset; run long commands in the foreground'}",
         "",
-        "An Agent call with no model runs on the main session's model; pass the role's model above.",
     ]
+    if budget in ("small", "medium", "large"):
+        lines.append(f"Effort budget: {budget}. Use the effort ladder in {ROOT}/docs/role-map.md for "
+                     "selectable roles. Preserve explicit model and command settings.")
+    if codex:
+        lines.append("Use native named roles when available. If missing, follow the adapter fallback and "
+                     "report the actual role used. Give workers this first line and a blank line:")
+        lines.append(route.MARKER)
+    else:
+        lines.append("An Agent call with no model runs on the main session's model; pass the role's model above.")
     if types:
         lines += [
             f"A prompt to subagent type {', '.join(types)} opens with this line and a blank line. "

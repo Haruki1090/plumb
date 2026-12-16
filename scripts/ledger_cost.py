@@ -826,6 +826,10 @@ def capture_codex_file(path: Path, entry: dict[str, Any], offset: int, capture: 
     normalizer.parents = [item for item in saved.get("parents") or [] if isinstance(item, str)]
     normalizer.thread_source = saved.get("thread_source")
     normalizer.agent_role = saved.get("agent_role")
+    try:
+        normalizer.restore_state(saved.get("recovered"), saved.get("pending_token_usage"))
+    except ValueError as error:
+        raise LedgerError(f"{path.name}: {redact(str(error))}") from error
     cwd = saved.get("cwd")
     end = offset
     for end, line in read_complete_lines(path, offset):
@@ -866,7 +870,8 @@ def capture_codex_file(path: Path, entry: dict[str, Any], offset: int, capture: 
     entry["codex"] = {"previous": normalizer.previous, "sequence": normalizer.sequence,
                       "model": normalizer.model, "session_id": normalizer.session_id, "cwd": cwd,
                       "parents": normalizer.parents, "thread_source": clean(normalizer.thread_source, 100),
-                      "agent_role": clean(normalizer.agent_role, 100)}
+                      "agent_role": clean(normalizer.agent_role, 100), "recovered": normalizer.recovered,
+                      "pending_token_usage": normalizer.pending_token_usage}
     if normalizer.session_id:
         capture.session = safe_session(normalizer.session_id)
     return end, end - offset

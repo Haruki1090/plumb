@@ -53,6 +53,19 @@ else
   bad "the cross-cutting rules are failing. Run scripts/check-harness.sh directly to see what"
 fi
 
+# Check the matching version only. Older releases may remain in the other runtime's cache.
+if [ -f "$root/scripts/check-distribution.py" ] && command -v python3 >/dev/null 2>&1; then
+  peer_home="${CODEX_HOME:-$HOME/.codex}"
+  if [ "$runtime" = codex ]; then peer_home="$CLAUDE"; fi
+  if parity=$(python3 -B "$root/scripts/check-distribution.py" "$root" "$peer_home/plugins/cache/plumb/plumb"); then
+    note "ok" "$parity"
+  elif [ "$?" -eq 2 ]; then
+    note "--" "$parity"
+  else
+    bad "distribution check failed: $parity"
+  fi
+fi
+
 # 1b. Which rules rest on prose alone (docs/enforcement.tsv, read by scripts/enforcement.py).
 #     A missing or invalid table is broken, because the counts it prints would be a guess.
 if ! command -v python3 >/dev/null 2>&1; then
@@ -71,10 +84,11 @@ if [ -n "${PLUMB_IN_SELFTEST:-}" ]; then
 # Quick mode: doctor answers "is the install broken", so the slow suites (5 MB stress bodies, the
 # ledger's latency and concurrency cases) stay in the full selftest. Measured 2026-10-30: the full
 # selftest took 71 s, near a runtime's two-minute command limit when doctor runs inside a session.
-elif PLUMB_SELFTEST_QUICK=1 bash "$root/scripts/selftest.sh" "$root" >/dev/null 2>&1; then
+elif results=$(PLUMB_SELFTEST_QUICK=1 bash "$root/scripts/selftest.sh" "$root" 2>&1); then
   note "ok" "script behaviour (selftest.sh, quick; the full run is scripts/selftest.sh)"
 else
   bad "selftest is failing. Run scripts/selftest.sh directly to see what"
+  printf '%s\n' "$results" | awk '/^[[:space:]]*NG[[:space:]]/ && ++count <= 8 {print "       " $0}'
 fi
 
 # 2. Routing targets. **Keep required and optional apart.**

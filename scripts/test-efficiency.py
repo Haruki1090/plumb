@@ -85,9 +85,17 @@ class EfficiencyTests(unittest.TestCase):
     def test_native_unclassified_total_is_not_silently_lost(self):
         last = self.usage(0, 0, 0, 0)
         last['total_tokens'] = 17210
-        result = self.audit([self.event(self.usage()), self.event(self.usage(), last)])
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn('total tokens disagree', result.stderr)
+        first = self.usage()
+        # A zero-classified last total is recoverable only when a prior cumulative snapshot and an
+        # adjacent token_usage_record account for it. Initial, advancing, and uncorroborated forms
+        # remain refusals rather than silently dropping tokens.
+        for records in ([self.event(first, last)],
+                        [self.event(first), self.event(self.usage(250, 160, 10, 50), last)],
+                        [self.event(first), self.event(first, last)]):
+            with self.subTest(records=records):
+                result = self.audit(records)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertRegex(result.stderr, 'total tokens disagree|no adjacent token usage record')
 
     def gate(self, baseline, candidate, candidate_cost=50, baseline_cost=100):
         corpus = self.directory / 'corpus'

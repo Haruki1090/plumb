@@ -90,7 +90,7 @@ while IFS= read -r f; do
 done < <(targets)
 check "frontmatter with a leftover TODO" "$todo" 0
 
-# 5. The router and its skills must be openable by the model. Cockpit is explicitly user-invoked.
+# 5. The router and its skills must be openable by the model. Explicit controls are opt-in.
 #    2026-08-29: disable-model-invocation was set on the router, and the whole harness became
 #    unreachable. The Skill tool forbids "reaching it by other means" too, so Read is no detour.
 dead=0
@@ -100,10 +100,15 @@ done < <(principles; playbooks)
 check "body text carrying a dead setting" "$dead" 0
 
 blocked=0
+while IFS= read -r control; do
+  if [ ! -f "$SKILLS_DIR/$control/SKILL.md" ]; then
+    blocked=$((blocked+1)); note "NG" "missing explicit control: $control"
+  fi
+done < "$root/scripts/manual-skills.txt"
 while IFS= read -r f; do
-  if [ "$f" = "$SKILLS_DIR/cockpit/SKILL.md" ]; then
+  if [[ "$f" == "$SKILLS_DIR"/*/SKILL.md ]] && grep -Fxq -- "$(basename "$(dirname "$f")")" "$root/scripts/manual-skills.txt"; then
     grep -q '^disable-model-invocation: *true' "$f" || {
-      blocked=$((blocked+1)); note "NG" "cockpit must be user-invoked: ${f#$root/}"
+      blocked=$((blocked+1)); note "NG" "explicit control must be user-invoked: ${f#$root/}"
     }
   elif grep -q '^disable-model-invocation: *true' "$f"; then
     blocked=$((blocked+1)); note "NG" "the model cannot open it: ${f#$root/}"
@@ -556,15 +561,17 @@ fi
 #     playbooks named in one hop), rounded up to 2,400, plus 100.
 CARD_CAP=2500
 if command -v python3 >/dev/null 2>&1 && [ -f "$root/scripts/session-card.py" ] && [ -f "$root/scripts/fixtures/session-card.config" ]; then
-  card_bytes=$( (cd "$root" && PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null) \
-    | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')
-  if [ "${card_bytes:-0}" -eq 0 ]; then
-    note "NG" "session card: the fixture config produced no card"; fail=1
-  elif [ "$card_bytes" -le "$CARD_CAP" ]; then
-    note "ok" "session card within its byte cap (${card_bytes} / ${CARD_CAP} bytes)"
-  else
-    note "NG" "session card over its byte cap (${card_bytes} / ${CARD_CAP} bytes)"; fail=1
-  fi
+  for runtime in claude codex; do
+    card_bytes=$( (cd "$root" && PLUMB_RUNTIME="$runtime" PLUMB_CONFIG="$root/scripts/fixtures/session-card.config" PLUMB_SESSION_CARD=on python3 -B "$root/scripts/session-card.py" --text 2>/dev/null) \
+      | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().replace(sys.argv[1], "<root>"))' "$root" | wc -c | tr -d ' ')
+    if [ "${card_bytes:-0}" -eq 0 ]; then
+      note "NG" "session card: the fixture config produced no card"; fail=1
+    elif [ "$card_bytes" -le "$CARD_CAP" ]; then
+      note "ok" "session card within its byte cap ($runtime: ${card_bytes} / ${CARD_CAP} bytes)"
+    else
+      note "NG" "session card over its byte cap ($runtime: ${card_bytes} / ${CARD_CAP} bytes)"; fail=1
+    fi
+  done
 else
   note "--" "session card cap: skipped, python3, scripts/session-card.py or its fixture is unavailable"
 fi

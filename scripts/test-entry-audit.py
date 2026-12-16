@@ -311,6 +311,9 @@ assert json.loads(r5.stdout)["excluded"] == {"eval": 1}, r5.stdout
 
 # 6. Lanes are counted apart from owner sessions; per-turn work counts edits and delegations per human turn;
 #    only bundled plumb skill names appear in skills_opened.
+is_lane = runpy.run_path(script)["is_lane"]
+assert is_lane("Read /repo/.plumb/run/native/release.md and follow it precisely.")
+assert not is_lane("Read /repo/.plumb/run/native/release.md and summarize it.")
 L = "projLanes"
 write(L, "lane-rules", [
     card_hook("0.35.0"), human("Read /plugin/docs/worker-rules.md first; it binds this task.\n\nFix it."),

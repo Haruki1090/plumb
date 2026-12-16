@@ -1509,6 +1509,9 @@ fi
 if command -v python3 >/dev/null 2>&1; then
   suite "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" python3 -B "$root/scripts/test-skill-evals.py"
   suite "process eval: opened, entry, delegation and the judge and playbook lines on recorded streams, rescoring, dry run, stub runs" "process eval (run scripts/test-process-eval.py)" python3 -B "$root/scripts/test-process-eval.py"
+  suite "same-version distribution comparison" "distribution drift (run scripts/test-distribution.py)" python3 -B "$root/scripts/test-distribution.py"
+  suite "role audit" "role audit (run scripts/test-route-audit.py)" python3 -B "$root/scripts/test-route-audit.py"
+  suite "native token totals" "native token totals (run scripts/test-codex-totals.py)" python3 -B "$root/scripts/test-codex-totals.py"
   suite "entry audit: every table row, version detection, eval and sidechain skips, --json, and no prompt text or foreign path on stdout" "entry audit (run scripts/test-entry-audit.py)" python3 -B "$root/scripts/test-entry-audit.py"
 fi
 
