@@ -399,3 +399,10 @@ becomes a hold when two attempts on the same work report the same cause.
 
 The upstream worker prose, model assignments, launch machinery, and orchestration playbooks
 remain outside cockpit. The commands implement routing and acceptance from plumb's own event log.
+
+
+## 2026-12-15 update
+
+The [0.41.0 controls](controls.md) supersede the earlier decisions to omit explicit
+entry points and effort budgets. The lookup and evaluation work compares pstack 0.15.51
+on both host surfaces. Existing native adapters still own execution and permissions.

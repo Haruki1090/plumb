@@ -183,3 +183,16 @@ Can you name the configuration running today, its F1, its tokens per review, and
 numbers were last measured on this corpus? If not, the configuration is a habit, not a decision.
 
 **What you return:** the corpus revision, every run's precision / recall / F1 / tokens per review, the Pareto configurations, the chosen move, the decision-log path, and the next re-run trigger.
+
+## Control changes to instructions
+
+Before a run, freeze the intended behavior, metric, threshold for adopting the change,
+sample size and reasons to exclude a run. Pair each candidate with the unchanged version
+on the same task and model. Include a nearby prompt where the new instruction should stay
+inactive. For bundled edits, remove one clause at a time and measure what changes.
+
+Keep expected answers and sibling runs away from candidates. Verify from the scoped tool
+records which files each arm actually opened. Count missing outputs and contaminated runs
+in the assigned totals before showing any filtered comparison. Blind subjective comparisons
+and inspect disagreements. For a role change distinguish a suggested role, a requested role,
+a successful launch and a completed result. A mention in prose proves none of the last three.

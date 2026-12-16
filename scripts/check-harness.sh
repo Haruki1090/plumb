@@ -90,7 +90,7 @@ while IFS= read -r f; do
 done < <(targets)
 check "frontmatter with a leftover TODO" "$todo" 0
 
-# 5. The router and its skills must be openable by the model. Cockpit is explicitly user-invoked.
+# 5. The router and its skills must be openable by the model. Explicit controls are opt-in.
 #    2026-08-29: disable-model-invocation was set on the router, and the whole harness became
 #    unreachable. The Skill tool forbids "reaching it by other means" too, so Read is no detour.
 dead=0
@@ -100,10 +100,15 @@ done < <(principles; playbooks)
 check "body text carrying a dead setting" "$dead" 0
 
 blocked=0
+while IFS= read -r control; do
+  if [ ! -f "$SKILLS_DIR/$control/SKILL.md" ]; then
+    blocked=$((blocked+1)); note "NG" "missing explicit control: $control"
+  fi
+done < "$root/scripts/manual-skills.txt"
 while IFS= read -r f; do
-  if [ "$f" = "$SKILLS_DIR/cockpit/SKILL.md" ]; then
+  if [[ "$f" == "$SKILLS_DIR"/*/SKILL.md ]] && grep -Fxq -- "$(basename "$(dirname "$f")")" "$root/scripts/manual-skills.txt"; then
     grep -q '^disable-model-invocation: *true' "$f" || {
-      blocked=$((blocked+1)); note "NG" "cockpit must be user-invoked: ${f#$root/}"
+      blocked=$((blocked+1)); note "NG" "explicit control must be user-invoked: ${f#$root/}"
     }
   elif grep -q '^disable-model-invocation: *true' "$f"; then
     blocked=$((blocked+1)); note "NG" "the model cannot open it: ${f#$root/}"
