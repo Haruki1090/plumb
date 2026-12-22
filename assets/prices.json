@@ -378,6 +378,14 @@
           "cache_read": 0.2,
           "checked": "2026-12-22",
           "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22): Claude Mythos 5.2 $8 input, $10 5m write, $16 1h write, $0.20 cache hit, $40 output per MTok; the writes are the version's 1.25x and 2x. Added to this version because the model is new and its price has not changed since launch: the Claude Platform release notes (https://platform.claude.com/docs/en/release-notes/overview, read 2026-12-22) launch it on 2026-11-09 at the same input and output price. Fast mode, Batch and US-only inference are not modelled."
+        },
+        "codex-auto-review": {
+          "input": 0.2,
+          "output": 1.2,
+          "cache_read": 0.02,
+          "estimated": true,
+          "checked": "2026-12-22",
+          "source": "An estimate, not a list price: OpenAI publishes no price for Codex's automatic approval review model and does not say which model runs under this name. The rates are those of a third-party catalog (getmaxim.ai/bifrost/llm-cost-calculator/model/codex-auto-review), read 2026-12-22, and equal gpt-5.6-luna's standard tier; other resellers list $0.04 to $0.50 input. Replace it in a new version once OpenAI publishes a price."
         }
       }
     },
@@ -559,6 +567,14 @@
           "cache_read": 0.0024,
           "checked": "2026-12-22",
           "source": "OpenCode Zen list price, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode/models/deepseek-v4.1-flash.toml at commit 54bd4c712, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/v2/docs/console/models/). These are the rates after a 60% discount, which the catalog has listed since 2026-11-21 ($0.30, $0.006 and $1.20 before), so its rows before version 2026-12-22 (from 2026-11-21) stay unknown. No cache-write price is listed; a cache write is priced at the version's 1.25x input."
+        },
+        "codex-auto-review": {
+          "input": 0.2,
+          "output": 1.2,
+          "cache_read": 0.02,
+          "estimated": true,
+          "checked": "2026-12-22",
+          "source": "An estimate, not a list price: OpenAI publishes no price for Codex's automatic approval review model and does not say which model runs under this name. The rates are those of a third-party catalog (getmaxim.ai/bifrost/llm-cost-calculator/model/codex-auto-review), read 2026-12-22, and equal gpt-5.6-luna's standard tier; other resellers list $0.04 to $0.50 input. Replace it in a new version once OpenAI publishes a price."
         }
       }
     },
@@ -774,6 +790,14 @@
           "cache_read": 0.0024,
           "checked": "2026-12-22",
           "source": "OpenCode Zen list price, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode/models/deepseek-v4.1-flash.toml at commit 54bd4c712, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/v2/docs/console/models/). These are the rates after a 60% discount, which the catalog has listed since 2026-11-21 ($0.30, $0.006 and $1.20 before), so its rows before version 2026-12-22 (from 2026-11-21) stay unknown. No cache-write price is listed; a cache write is priced at the version's 1.25x input."
+        },
+        "codex-auto-review": {
+          "input": 0.2,
+          "output": 1.2,
+          "cache_read": 0.02,
+          "estimated": true,
+          "checked": "2026-12-22",
+          "source": "An estimate, not a list price: OpenAI publishes no price for Codex's automatic approval review model and does not say which model runs under this name. The rates are those of a third-party catalog (getmaxim.ai/bifrost/llm-cost-calculator/model/codex-auto-review), read 2026-12-22, and equal gpt-5.6-luna's standard tier; other resellers list $0.04 to $0.50 input. Replace it in a new version once OpenAI publishes a price."
         }
       }
     }
