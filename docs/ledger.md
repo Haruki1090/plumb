@@ -385,7 +385,13 @@ price has not changed since launch, so no priced row changes. OpenAI's pages no 
 effective 2026-12-01T00:00:00Z, copies every model forward and prices it at the standard tier ($5 input, $0.50 cache read,
 $30 output per MTok; $10, $1.00, $45 above 272K input tokens); the end is taken as the end of 2026-11-30 UTC from the pricing
 page as read on 2026-11-18, which stated no time zone, and priced rows of the other models from that moment on carry `price_version`
-`2026-12-02` at an unchanged cost.
+`2026-12-02` at an unchanged cost. Read on 2026-12-22 and added to version 2026-12-02, with no priced row changed: `claude-opus-5-6`
+($4 input, $0.20 cache read, $20 output per MTok), `claude-sonnet-5-6` ($2, $0.10, $10), `claude-mythos-5-2` ($8, $0.20, $40; also in
+version 2026-11-10, launched 2026-11-09), `gpt-6.3-astra` ($8, $0.40, $40; $16, $0.80, $60 above 272K input tokens),
+`opencode-go/deepseek-v4.1-flash-fast` ($0.30, $0.006, $1.20 at Off-Peak), `opencode-go/glm-5.3-flash` ($0.15, $0.03, $0.50) and
+`opencode/deepseek-v4.1-flash` ($0.12, $0.0024, $0.48, the discounted Zen price). The last two changed price during version 2026-11-10,
+so version 2026-12-22, effective 2026-11-21T21:37:37Z (when models.dev listed Zen's discount), copies every model of 2026-11-10 and adds them:
+their rows before that moment stay unknown, and priced rows of the other models from then to 2026-11-30 carry `price_version` `2026-12-22` at an unchanged cost. `codex-auto-review` has no published price and stays unknown.
 
 ### Store and export
 

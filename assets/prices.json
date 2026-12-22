@@ -371,6 +371,194 @@
             "output": 60,
             "cache_read": 0.80
           }
+        },
+        "claude-mythos-5-2": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.2,
+          "checked": "2026-12-22",
+          "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22): Claude Mythos 5.2 $8 input, $10 5m write, $16 1h write, $0.20 cache hit, $40 output per MTok; the writes are the version's 1.25x and 2x. Added to this version because the model is new and its price has not changed since launch: the Claude Platform release notes (https://platform.claude.com/docs/en/release-notes/overview, read 2026-12-22) launch it on 2026-11-09 at the same input and output price. Fast mode, Batch and US-only inference are not modelled."
+        }
+      }
+    },
+    {
+      "id": "2026-12-22",
+      "effective_from": "2026-11-21T21:37:37Z",
+      "checked": "2026-12-22",
+      "source": "Copies every model of version 2026-11-10 unchanged and adds opencode/deepseek-v4.1-flash and opencode-go/glm-5.3-flash. Only those two were read on 2026-12-22: this version's checked date does not hold for a copied model with no checked of its own. effective_from is the time of the models.dev commit (bf4cb1bc0) that listed OpenCode Zen's 60% discount on DeepSeek V4.1 Flash; when the discount itself began is not stated, so rows before that moment stay unknown.",
+      "cache_write_multiplier": {
+        "5m": 1.25,
+        "1h": 2
+      },
+      "models": {
+        "claude-fable-5-1": {
+          "input": 10,
+          "output": 50,
+          "cache_read": 0.25
+        },
+        "claude-fable-5-2": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.20,
+          "checked": "2026-11-10",
+          "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-10): Claude Fable 5.2 $8 input, $10 5m write, $16 1h write, $0.20 cache hit, $40 output per MTok; the writes are the version's 1.25x and 2x."
+        },
+        "claude-opus-5-5": {
+          "input": 4,
+          "output": 20,
+          "cache_read": 0.20
+        },
+        "claude-sonnet-5-5": {
+          "input": 2,
+          "output": 10,
+          "cache_read": 0.10,
+          "checked": "2026-11-10",
+          "source": "Correction of an error, not a price change: versions 2026-10-30 and 2026-11-09 list cache_read 0.20, but the Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-10) lists Sonnet 5.5 cache hits at $0.10 per MTok, its footnote 0.05x base input; input $2 and output $10 were right and are unchanged."
+        },
+        "claude-haiku-5-5": {
+          "input": 0.10,
+          "output": 0.50,
+          "cache_read": 0.01,
+          "long_context": {
+            "threshold_input_tokens": 100000,
+            "input": 0.50,
+            "output": 2.50,
+            "cache_read": 0.05
+          }
+        },
+        "claude-opus-4-8": {
+          "input": 5,
+          "output": 25,
+          "cache_read": 0.50,
+          "checked": "2026-11-03",
+          "source": "Claude API pricing page (platform.claude.com/docs/en/about-claude/pricing): $5 input, $6.25 5m write, $10 1h write, $0.50 cache hit, $25 output per MTok; the writes are the version's 1.25x and 2x."
+        },
+        "gpt-6.1-sol": {
+          "input": 2,
+          "output": 10,
+          "cache_read": 0.10,
+          "checked": "2026-11-03",
+          "source": "OpenAI API standard tier as OpenAI's model and pricing pages state it (developers.openai.com/api/docs/models/gpt-6.1-sol, /api/docs/pricing), read through a search restricted to OpenAI's domains: $2 input, $0.10 cached input, $2.50 cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $10 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Batch, Flex, fast and ultrafast tiers are not modelled.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 4,
+            "output": 15,
+            "cache_read": 0.20
+          }
+        },
+        "opencode/deepseek-v4.1-flash-free": {
+          "input": 0,
+          "output": 0,
+          "cache_read": 0,
+          "checked": "2026-11-02",
+          "source": "OpenCode free tier; OpenCode itself records cost 0 for these rows."
+        },
+        "opencode-go/deepseek-v4.1-flash": {
+          "input": 0.15,
+          "output": 0.60,
+          "cache_read": 0.003,
+          "checked": "2026-11-04",
+          "source": "OpenCode Go list price at Off-Peak, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode-go/models/deepseek-v4.1-flash.toml at commit 065c9d1), which transcribes opencode.ai/v2/docs/console/go/ (accessed 2026-10-21); opencode.ai itself could not be opened from the session. Peak (01:00-04:00 and 06:00-10:00 UTC, Monday to Friday) is 2x and is not modelled. Go lists no cache-write price; a cache write is priced at the version's 1.25x input. On the Go subscription this is not the bill; it compares work."
+        },
+        "opencode-go/deepseek-v4-pro": {
+          "input": 0.66,
+          "output": 1.98,
+          "cache_read": 0.022,
+          "checked": "2026-11-04",
+          "source": "OpenCode Go list price at Off-Peak, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode-go/models/deepseek-v4-pro.toml at commit 065c9d1), which transcribes opencode.ai/v2/docs/console/go/ (accessed 2026-10-21); opencode.ai itself could not be opened from the session. Peak (01:00-04:00 and 06:00-10:00 UTC, Monday to Friday) is 2x and is not modelled. Go lists no cache-write price; a cache write is priced at the version's 1.25x input. On the Go subscription this is not the bill; it compares work."
+        },
+        "opencode-go/glm-5.3": {
+          "input": 1.40,
+          "output": 4.40,
+          "cache_read": 0.26,
+          "checked": "2026-11-04",
+          "source": "OpenCode Go list price at Off-Peak, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode-go/models/glm-5.3.toml at commit 065c9d1), which transcribes opencode.ai/v2/docs/console/go/ (accessed 2026-10-21); opencode.ai itself could not be opened from the session. Peak (01:00-04:00 and 06:00-10:00 UTC, Monday to Friday) is 2x and is not modelled. Go lists no cache-write price; a cache write is priced at the version's 1.25x input. On the Go subscription this is not the bill; it compares work."
+        },
+        "gpt-6.1-terra": {
+          "input": 1,
+          "output": 5,
+          "cache_read": 0.05,
+          "checked": "2026-11-09",
+          "source": "OpenAI API standard tier as OpenAI's model and pricing pages state it (developers.openai.com/api/docs/models/gpt-6.1-terra, /api/docs/pricing), read through a search restricted to OpenAI's domains: $1 input, $0.05 cached input, $1.25 cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $5 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Batch, Flex, fast, ultrafast and regional tiers are not modelled.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 2,
+            "output": 7.50,
+            "cache_read": 0.10
+          }
+        },
+        "gpt-5.6-luna": {
+          "input": 0.20,
+          "output": 1.20,
+          "cache_read": 0.02,
+          "checked": "2026-11-09",
+          "source": "OpenAI API standard tier as OpenAI's model and changelog pages state it (developers.openai.com/api/docs/models/gpt-5.6-luna, /api/docs/changelog), read through a search restricted to OpenAI's domains: since the 2026-07-30 price cut, $0.20 input, $0.02 cached input, $0.25 cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $1.20 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Batch, Flex, fast, ultrafast and regional tiers are not modelled.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 0.40,
+            "output": 1.80,
+            "cache_read": 0.04
+          }
+        },
+        "gpt-5.6-sol": {
+          "input": 4,
+          "output": 20,
+          "cache_read": 0.40,
+          "checked": "2026-11-09",
+          "source": "OpenAI API standard tier as OpenAI's model and changelog pages state it (developers.openai.com/api/docs/models/gpt-5.6-sol, /api/docs/changelog), read through a search restricted to OpenAI's domains: promotional pricing from 2026-08-21, at least through 2026-11-21, of $4 input, $0.40 cached input, $5 cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $20 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Batch, Flex, fast, ultrafast and regional tiers are not modelled; when the promotion ends a new version is needed.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 8,
+            "output": 30,
+            "cache_read": 0.80
+          }
+        },
+        "gpt-6.2-sol": {
+          "input": 2,
+          "output": 10,
+          "cache_read": 0.10,
+          "checked": "2026-11-18",
+          "source": "OpenAI API standard tier as OpenAI's pricing and model pages state it (developers.openai.com/api/docs/pricing, /api/docs/models/gpt-6.2-sol, read directly 2026-11-18): $2 input, $0.10 cached input, $2.50 30-minute cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $10 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Added to this version because the model is new and its price has not changed since launch: OpenAI's launch post (openai.com/index/introducing-gpt-6-2-astra-sol) gives the same Standard rates, read through a search restricted to OpenAI's domains because the page refused a direct fetch. The 12-hour cache write ($5, 2.5x), Batch, Flex, fast, ultrafast (3x Standard through 2027-02-28, then 6x) and regional tiers are not modelled.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 4,
+            "output": 15,
+            "cache_read": 0.20
+          }
+        },
+        "gpt-6.2-astra": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.40,
+          "checked": "2026-11-18",
+          "source": "OpenAI API standard tier as OpenAI's pricing and model pages state it (developers.openai.com/api/docs/pricing, /api/docs/models/gpt-6.2-astra, read directly 2026-11-18): $8 input, $0.40 cached input, $10 30-minute cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $40 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Added to this version because the model is new and its price has not changed since launch: OpenAI's launch post (openai.com/index/introducing-gpt-6-2-astra-sol) gives the same Standard rates, read through a search restricted to OpenAI's domains because the page refused a direct fetch. The 12-hour cache write ($20, 2.5x), Batch, Flex, fast, ultrafast (3x Standard through 2027-02-28, then 6x) and regional tiers are not modelled.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 16,
+            "output": 60,
+            "cache_read": 0.80
+          }
+        },
+        "claude-mythos-5-2": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.2,
+          "checked": "2026-12-22",
+          "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22): Claude Mythos 5.2 $8 input, $10 5m write, $16 1h write, $0.20 cache hit, $40 output per MTok; the writes are the version's 1.25x and 2x. Added to this version because the model is new and its price has not changed since launch: the Claude Platform release notes (https://platform.claude.com/docs/en/release-notes/overview, read 2026-12-22) launch it on 2026-11-09 at the same input and output price. Fast mode, Batch and US-only inference are not modelled."
+        },
+        "opencode-go/glm-5.3-flash": {
+          "input": 0.15,
+          "output": 0.5,
+          "cache_read": 0.03,
+          "checked": "2026-12-22",
+          "source": "OpenCode Go list price, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode-go/models/glm-5.3-flash.toml at commit ac6d33792, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/v2/docs/console/go/). Not added to version 2026-11-10: the catalog listed half these rates for part of 2026-08-26 to 2026-09-10, so one price did not hold for that whole version; it is priced from version 2026-12-22 (from 2026-11-21) on. No cache-write price is listed; a cache write is priced at the version's 1.25x input. On the Go subscription this is not the bill; it compares work."
+        },
+        "opencode/deepseek-v4.1-flash": {
+          "input": 0.12,
+          "output": 0.48,
+          "cache_read": 0.0024,
+          "checked": "2026-12-22",
+          "source": "OpenCode Zen list price, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode/models/deepseek-v4.1-flash.toml at commit 54bd4c712, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/v2/docs/console/models/). These are the rates after a 60% discount, which the catalog has listed since 2026-11-21 ($0.30, $0.006 and $1.20 before), so its rows before version 2026-12-22 (from 2026-11-21) stay unknown. No cache-write price is listed; a cache write is priced at the version's 1.25x input."
         }
       }
     },
@@ -531,6 +719,61 @@
             "output": 60,
             "cache_read": 0.80
           }
+        },
+        "claude-opus-5-6": {
+          "input": 4,
+          "output": 20,
+          "cache_read": 0.2,
+          "checked": "2026-12-22",
+          "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22): Claude Opus 5.6 $4 input, $5 5m write, $8 1h write, $0.20 cache hit, $20 output per MTok; the writes are the version's 1.25x and 2x. Added to this version because the model is new and its price has not changed since launch: the Claude Platform release notes (https://platform.claude.com/docs/en/release-notes/overview, read 2026-12-22) launch it on 2026-12-21 at the same input and output price. Fast mode, Batch and US-only inference are not modelled."
+        },
+        "claude-sonnet-5-6": {
+          "input": 2,
+          "output": 10,
+          "cache_read": 0.1,
+          "checked": "2026-12-22",
+          "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22): Claude Sonnet 5.6 $2 input, $2.50 5m write, $4 1h write, $0.10 cache hit, $10 output per MTok; the writes are the version's 1.25x and 2x. Added to this version because the model is new and its price has not changed since launch: the Claude Platform release notes (https://platform.claude.com/docs/en/release-notes/overview, read 2026-12-22) launch it on 2026-12-21 at the same input and output price. Fast mode, Batch and US-only inference are not modelled."
+        },
+        "claude-mythos-5-2": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.2,
+          "checked": "2026-12-22",
+          "source": "Claude API pricing page (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22): Claude Mythos 5.2 $8 input, $10 5m write, $16 1h write, $0.20 cache hit, $40 output per MTok; the writes are the version's 1.25x and 2x. Added to this version because the model is new and its price has not changed since launch: the Claude Platform release notes (https://platform.claude.com/docs/en/release-notes/overview, read 2026-12-22) launch it on 2026-11-09 at the same input and output price. Fast mode, Batch and US-only inference are not modelled."
+        },
+        "gpt-6.3-astra": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.4,
+          "checked": "2026-12-22",
+          "source": "OpenAI API standard tier as OpenAI's pricing and model pages state it (developers.openai.com/api/docs/pricing, /api/docs/models/gpt-6.3-astra, read directly 2026-12-22): $8 input, $0.40 cached input, $10 30-minute cache write (1.25x, the version's 5m multiplier; Codex rows put cache writes in cache_write_5m), $40 output per MTok; above 272K input tokens the whole request is 2x input and cache and 1.5x output. Added to this version because the model is new: OpenAI's API changelog releases it on 2026-12-11 and its December entries state no price change, and models.dev has listed the same rates since that day. The 12-hour cache write ($20, 2.5x), Batch, background windows, fast (2x) and regional tiers are not modelled.",
+          "long_context": {
+            "threshold_input_tokens": 272000,
+            "input": 16,
+            "output": 60,
+            "cache_read": 0.8
+          }
+        },
+        "opencode-go/deepseek-v4.1-flash-fast": {
+          "input": 0.3,
+          "output": 1.2,
+          "cache_read": 0.006,
+          "checked": "2026-12-22",
+          "source": "OpenCode Go list price at Off-Peak, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode-go/models/deepseek-v4.1-flash-fast.toml at commit 194e276c2, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/docs/console/go/). Peak (01:00-04:00 and 06:00-10:00 UTC, Monday to Friday) is 2x and is not modelled. The catalog has listed these rates since it first listed the model on 2026-12-12. No cache-write price is listed; a cache write is priced at the version's 1.25x input. On the Go subscription this is not the bill; it compares work."
+        },
+        "opencode-go/glm-5.3-flash": {
+          "input": 0.15,
+          "output": 0.5,
+          "cache_read": 0.03,
+          "checked": "2026-12-22",
+          "source": "OpenCode Go list price, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode-go/models/glm-5.3-flash.toml at commit ac6d33792, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/v2/docs/console/go/). Not added to version 2026-11-10: the catalog listed half these rates for part of 2026-08-26 to 2026-09-10, so one price did not hold for that whole version; it is priced from version 2026-12-22 (from 2026-11-21) on. No cache-write price is listed; a cache write is priced at the version's 1.25x input. On the Go subscription this is not the bill; it compares work."
+        },
+        "opencode/deepseek-v4.1-flash": {
+          "input": 0.12,
+          "output": 0.48,
+          "cache_read": 0.0024,
+          "checked": "2026-12-22",
+          "source": "OpenCode Zen list price, USD per MTok, from OpenCode's own model catalog models.dev (github.com/sst/models.dev, providers/opencode/models/deepseek-v4.1-flash.toml at commit 54bd4c712, read 2026-12-22), which transcribes OpenCode's documentation (opencode.ai/v2/docs/console/models/). These are the rates after a 60% discount, which the catalog has listed since 2026-11-21 ($0.30, $0.006 and $1.20 before), so its rows before version 2026-12-22 (from 2026-11-21) stay unknown. No cache-write price is listed; a cache write is priced at the version's 1.25x input."
         }
       }
     }

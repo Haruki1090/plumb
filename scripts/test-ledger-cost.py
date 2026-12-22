@@ -2961,14 +2961,14 @@ def _():
     assert sum(ledger_cost.price_request(sol, versions).values()) == Decimal("0.4") + Decimal(20) + Decimal("0.04")
 
 
-@case("version 2026-11-10 copies every model of 2026-11-09 except sonnet's cache_read, adds claude-fable-5-2, gpt-6.2-sol and gpt-6.2-astra, and wins the tie on effective_from")
+@case("version 2026-11-10 copies every model of 2026-11-09 except sonnet's cache_read, adds claude-fable-5-2, claude-mythos-5-2, gpt-6.2-sol and gpt-6.2-astra, and wins the tie on effective_from")
 def _():
     data = json.loads((PLUGIN / "assets" / "prices.json").read_text(), parse_float=Decimal)
     versions = {v["id"]: v for v in data["versions"]}
     old, new = versions["2026-11-09"], versions["2026-11-10"]
     assert new["effective_from"] == old["effective_from"] and new["checked"] == "2026-11-10"
     assert new["cache_write_multiplier"] == old["cache_write_multiplier"]
-    assert set(new["models"]) - set(old["models"]) == {"claude-fable-5-2", "gpt-6.2-sol", "gpt-6.2-astra"}
+    assert set(new["models"]) - set(old["models"]) == {"claude-fable-5-2", "claude-mythos-5-2", "gpt-6.2-sol", "gpt-6.2-astra"}
     assert set(old["models"]) <= set(new["models"]), "a model of the previous version is missing"
     fixed = {k: v for k, v in new["models"].items() if k in old["models"]}
     assert fixed["claude-sonnet-5-5"]["cache_read"] == Decimal("0.10") and old["models"]["claude-sonnet-5-5"]["cache_read"] == Decimal("0.20")
@@ -3042,7 +3042,7 @@ def _():
         assert version["id"] == "2026-11-10", (row["model"], version["id"])
 
 
-@case("version 2026-12-02 is last in the file, copies every model of 2026-11-10 unchanged except gpt-5.6-sol, and prices that at the standard $5, $0.50, $30 with a long-context tier of $10, $1.00, $45")
+@case("version 2026-12-02 is last in the file, copies every model of 2026-11-10 unchanged except gpt-5.6-sol, adds the six models read on 2026-12-22, and prices sol 5.6 at the standard $5, $0.50, $30 with a long-context tier of $10, $1.00, $45")
 def _():
     data = json.loads((PLUGIN / "assets" / "prices.json").read_text(), parse_float=Decimal)
     assert data["versions"][-1]["id"] == "2026-12-02", "2026-12-02 must stay the last version in the file"
@@ -3050,7 +3050,10 @@ def _():
     old, new = versions["2026-11-10"], versions["2026-12-02"]
     assert new["effective_from"] == "2026-12-01T00:00:00Z" and new["checked"] == "2026-12-02"
     assert new["cache_write_multiplier"] == old["cache_write_multiplier"]
-    assert list(new["models"]) == list(old["models"]), "the model list or its order changed"
+    assert set(old["models"]) <= set(new["models"]), "a model of the previous version is missing"
+    assert set(new["models"]) - set(old["models"]) == {
+        "claude-opus-5-6", "claude-sonnet-5-6", "gpt-6.3-astra", "opencode-go/deepseek-v4.1-flash-fast",
+        "opencode-go/glm-5.3-flash", "opencode/deepseek-v4.1-flash"}
     for model in old["models"]:
         if model != "gpt-5.6-sol":
             assert new["models"][model] == old["models"][model], f"{model} changed"
@@ -3064,7 +3067,7 @@ def _():
     assert promo["long_context"] == {"threshold_input_tokens": 272000, "input": 8, "output": 30, "cache_read": Decimal("0.80")}
 
 
-@case("a gpt-5.6-sol Codex row at 2026-11-30T23:59:59Z is priced at the promotional rates in version 2026-11-10")
+@case("a gpt-5.6-sol Codex row at 2026-11-30T23:59:59Z is priced at the promotional rates in version 2026-12-22")
 def _():
     versions = ledger_cost.load_prices()
     when = "2026-11-30T23:59:59.000Z"
@@ -3074,7 +3077,7 @@ def _():
     assert cost == {"input": Decimal("0.4"), "output": Decimal("0.2"), "cache_read": Decimal("0.02"),
                     "cache_write_5m": Decimal("0.1"), "cache_write_1h": Decimal(0)}, cost
     assert sum(cost.values()) == Decimal("0.72")       # 0.1*4 + 0.01*20 + 0.05*0.40 + 0.02*4*1.25
-    assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(when))["id"] == "2026-11-10"
+    assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(when))["id"] == "2026-12-22"
 
 
 @case("a gpt-5.6-sol Codex row at 2026-12-01T00:00:00Z is priced at the standard rates, cache write at 1.25x input ($6.25 per MTok), in version 2026-12-02")
@@ -3108,7 +3111,7 @@ def _():
         assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(row["time"]))["id"] == "2026-12-02"
 
 
-@case("a row of another model costs the same just before and at 2026-12-01T00:00:00Z; only its price_version moves from 2026-11-10 to 2026-12-02")
+@case("a row of another model costs the same just before and at 2026-12-01T00:00:00Z; only its price_version moves from 2026-12-22 to 2026-12-02")
 def _():
     versions = ledger_cost.load_prices()
     before, after = "2026-11-30T23:59:59.000Z", "2026-12-01T00:00:00.000Z"
@@ -3124,10 +3127,58 @@ def _():
         costs = [sum(ledger_cost.price_request(r, versions).values()) for r in rows]
         assert costs == [expected, expected], (model, costs)
         ids = [ledger_cost.version_in_effect(versions, ledger_cost.parse_time(r["time"]))["id"] for r in rows]
-        assert ids == ["2026-11-10", "2026-12-02"], (model, ids)
+        assert ids == ["2026-12-22", "2026-12-02"], (model, ids)
         warehouse = [ledger_cost.warehouse_row(r, versions, set()) for r in rows]
-        assert [w["price_version"] for w in warehouse] == ["2026-11-10", "2026-12-02"], (model, warehouse)
+        assert [w["price_version"] for w in warehouse] == ["2026-12-22", "2026-12-02"], (model, warehouse)
         assert [Decimal(w["cost_usd"]) for w in warehouse] == [expected, expected], (model, warehouse)
+
+
+@case("the models added on 2026-12-22 are priced at their list rates, each with its page and the day it was read")
+def _():
+    versions = ledger_cost.load_prices()
+    models = {v["id"]: v for v in versions}["2026-12-02"]["models"]
+    when = "2026-12-22T01:00:00.000Z"
+    # one million of each token kind: input, output, cache read, 5m write (1.25x input), 1h write (2x input)
+    for model, runtime, rates in (
+            ("claude-opus-5-6", "claude", ("4", "20", "0.2", "5", "8")),
+            ("claude-sonnet-5-6", "claude", ("2", "10", "0.1", "2.5", "4")),
+            ("claude-mythos-5-2", "claude", ("8", "40", "0.2", "10", "16")),
+            ("opencode-go/deepseek-v4.1-flash-fast", "opencode", ("0.3", "1.2", "0.006", "0.375", "0.6")),
+            ("opencode-go/glm-5.3-flash", "opencode", ("0.15", "0.5", "0.03", "0.1875", "0.3")),
+            ("opencode/deepseek-v4.1-flash", "codex", ("0.12", "0.48", "0.0024", "0.15", "0.24"))):
+        row = record(1, time_=when, model=model, runtime=runtime,
+                     inp=1_000_000, out=1_000_000, cache_read=1_000_000, w5=1_000_000, w1=1_000_000)
+        cost = ledger_cost.price_request(row, versions)
+        assert cost == dict(zip(("input", "output", "cache_read", "cache_write_5m", "cache_write_1h"), map(Decimal, rates))), (model, cost)
+        assert models[model]["checked"] == "2026-12-22" and "read 2026-12-22" in models[model]["source"], model
+    # gpt-6.3-astra: 100K input, 10K output, 50K cache read, 20K cache write = 0.1*8 + 0.01*40 + 0.05*0.40 + 0.02*8*1.25
+    astra = record(2, time_=when, model="gpt-6.3-astra", runtime="codex", inp=100_000, out=10_000, cache_read=50_000, w5=20_000, w1=0)
+    assert sum(ledger_cost.price_request(astra, versions).values()) == Decimal("1.42")
+    # 272,001 tokens of context: 0.2*16 + 0.01*60 + 0.05*0.80 + 0.022001*16*1.25; exactly 272,000 stays standard
+    big = record(3, time_=when, model="gpt-6.3-astra", runtime="codex", inp=200_000, out=10_000, cache_read=50_000, w5=22_001, w1=0)
+    assert sum(ledger_cost.price_request(big, versions).values()) == Decimal("4.28002")
+    edge = record(4, time_=when, model="gpt-6.3-astra", runtime="codex", inp=200_000, out=10_000, cache_read=50_000, w5=22_000, w1=0)
+    assert sum(ledger_cost.price_request(edge, versions).values()) == Decimal("2.24")
+
+
+@case("version 2026-12-22 (from 2026-11-21) copies every model of 2026-11-10 and adds the two OpenCode models; their earlier rows stay unknown, and mythos is priced in both")
+def _():
+    versions = ledger_cost.load_prices()
+    by_id = {v["id"]: v for v in versions}
+    old, new, last = by_id["2026-11-10"], by_id["2026-12-22"], by_id["2026-12-02"]
+    added = {"opencode/deepseek-v4.1-flash", "opencode-go/glm-5.3-flash"}
+    assert new["effective_from"] == "2026-11-21T21:37:37Z" and new["cache_write_multiplier"] == old["cache_write_multiplier"]
+    assert set(new["models"]) - set(old["models"]) == added
+    assert {m: new["models"][m] for m in old["models"]} == old["models"]
+    assert {m: new["models"][m] for m in added} == {m: last["models"][m] for m in added}
+    row = lambda model, when: record(1, time_=when, model=model, inp=1_000_000, out=0, cache_read=0, w5=0, w1=0)
+    before, after = "2026-11-21T21:37:36.000Z", "2026-11-21T21:37:37.000Z"
+    for when, version in ((before, "2026-11-10"), (after, "2026-12-22")):
+        assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(when))["id"] == version
+        assert sum(ledger_cost.price_request(row("claude-mythos-5-2", when), versions).values()) == Decimal(8)
+    for model, rate in (("opencode/deepseek-v4.1-flash", "0.12"), ("opencode-go/glm-5.3-flash", "0.15")):
+        assert ledger_cost.price_request(row(model, before), versions) is None, model
+        assert sum(ledger_cost.price_request(row(model, after), versions).values()) == Decimal(rate), model
 
 
 @case("every subcommand prints usage for --help and exits 0; the doctor ledger block reports capture, the store and the export mode")
