@@ -2961,14 +2961,14 @@ def _():
     assert sum(ledger_cost.price_request(sol, versions).values()) == Decimal("0.4") + Decimal(20) + Decimal("0.04")
 
 
-@case("version 2026-11-10 copies every model of 2026-11-09 except sonnet's cache_read, adds claude-fable-5-2, claude-mythos-5-2, gpt-6.2-sol and gpt-6.2-astra, and wins the tie on effective_from")
+@case("version 2026-11-10 copies every model of 2026-11-09 except sonnet's cache_read, adds claude-fable-5-2, claude-mythos-5-2, gpt-6.2-sol, gpt-6.2-astra and the codex-auto-review estimate, and wins the tie on effective_from")
 def _():
     data = json.loads((PLUGIN / "assets" / "prices.json").read_text(), parse_float=Decimal)
     versions = {v["id"]: v for v in data["versions"]}
     old, new = versions["2026-11-09"], versions["2026-11-10"]
     assert new["effective_from"] == old["effective_from"] and new["checked"] == "2026-11-10"
     assert new["cache_write_multiplier"] == old["cache_write_multiplier"]
-    assert set(new["models"]) - set(old["models"]) == {"claude-fable-5-2", "claude-mythos-5-2", "gpt-6.2-sol", "gpt-6.2-astra"}
+    assert set(new["models"]) - set(old["models"]) == {"claude-fable-5-2", "claude-mythos-5-2", "gpt-6.2-sol", "gpt-6.2-astra", "codex-auto-review"}
     assert set(old["models"]) <= set(new["models"]), "a model of the previous version is missing"
     fixed = {k: v for k, v in new["models"].items() if k in old["models"]}
     assert fixed["claude-sonnet-5-5"]["cache_read"] == Decimal("0.10") and old["models"]["claude-sonnet-5-5"]["cache_read"] == Decimal("0.20")
@@ -3159,6 +3159,21 @@ def _():
     assert sum(ledger_cost.price_request(big, versions).values()) == Decimal("4.28002")
     edge = record(4, time_=when, model="gpt-6.3-astra", runtime="codex", inp=200_000, out=10_000, cache_read=50_000, w5=22_000, w1=0)
     assert sum(ledger_cost.price_request(edge, versions).values()) == Decimal("2.24")
+
+
+@case("codex-auto-review is priced at its estimate in every version in effect since 2026-08-22, and is the only model marked estimated")
+def _():
+    versions = ledger_cost.load_prices()
+    for when, version in (("2026-08-22T00:00:00.000Z", "2026-11-10"), ("2026-11-27T16:23:55.244Z", "2026-12-22"),
+                          ("2026-12-22T01:00:00.000Z", "2026-12-02")):
+        row = record(1, time_=when, model="codex-auto-review", runtime="codex",
+                     inp=1_000_000, out=1_000_000, cache_read=1_000_000, w5=0, w1=0)
+        assert ledger_cost.version_in_effect(versions, ledger_cost.parse_time(when))["id"] == version
+        assert sum(ledger_cost.price_request(row, versions).values()) == Decimal("1.42"), version   # 0.20 + 1.20 + 0.02
+    early = record(2, time_="2026-08-21T23:59:59.000Z", model="codex-auto-review", runtime="codex", inp=1, out=1, cache_read=0, w5=0, w1=0)
+    assert ledger_cost.price_request(early, versions) is None
+    marked = {(v["id"], m) for v in versions for m, rates in v["models"].items() if rates.get("estimated")}
+    assert marked == {(v, "codex-auto-review") for v in ("2026-11-10", "2026-12-22", "2026-12-02")}, marked
 
 
 @case("version 2026-12-22 (from 2026-11-21) copies every model of 2026-11-10 and adds the two OpenCode models; their earlier rows stay unknown, and mythos is priced in both")

@@ -367,7 +367,9 @@ that a version was missing may be added to it when its price held for the whole 
 an unknown cost into a known one and changes no priced row); changing a listed price still needs a
 new version. An unknown model or missing token counts make that request's cost unknown — counted
 and shown, never zero. A model's price is added only from the provider's own pages (a third-party
-listing is not enough), and its `source` says which page and how it was read. Sums keep full
+listing is not enough), and its `source` says which page and how it was read. The one exception is
+`codex-auto-review`, which carries `"estimated": true`: the owner chose an estimate over an unknown cost
+(see the end of this section). The mark is in the table only; no output shows it. Sums keep full
 precision; only the display rounds. OpenCode's free-tier model is priced 0, which is also what
 OpenCode records for those rows. OpenCode Go's models (`opencode-go/deepseek-v4.1-flash`, `opencode-go/deepseek-v4-pro`, `opencode-go/glm-5.3`, 0.22.1) are priced at Go's Off-Peak list price, as models.dev (OpenCode's own model catalog) transcribes Go's documentation; Peak hours are 2x and not modelled, and a Go subscription is not billed per token. `gpt-6.1-sol` (0.21.1) is priced at the OpenAI API's standard
 tier, with its long-context tier above 272K input tokens; a Codex session on a subscription is not
@@ -391,7 +393,9 @@ version 2026-11-10, launched 2026-11-09), `gpt-6.3-astra` ($8, $0.40, $40; $16, 
 `opencode-go/deepseek-v4.1-flash-fast` ($0.30, $0.006, $1.20 at Off-Peak), `opencode-go/glm-5.3-flash` ($0.15, $0.03, $0.50) and
 `opencode/deepseek-v4.1-flash` ($0.12, $0.0024, $0.48, the discounted Zen price). The last two changed price during version 2026-11-10,
 so version 2026-12-22, effective 2026-11-21T21:37:37Z (when models.dev listed Zen's discount), copies every model of 2026-11-10 and adds them:
-their rows before that moment stay unknown, and priced rows of the other models from then to 2026-11-30 carry `price_version` `2026-12-22` at an unchanged cost. `codex-auto-review` has no published price and stays unknown.
+their rows before that moment stay unknown, and priced rows of the other models from then to 2026-11-30 carry `price_version` `2026-12-22` at an unchanged cost. `codex-auto-review`, the model Codex uses for automatic approval review, has no published price: from 2026-08-22 on it is
+priced at an estimate of $0.20 input, $0.02 cache read and $1.20 output per MTok, the rates one third-party catalog lists (read 2026-12-22), the same as
+`gpt-5.6-luna`'s; other resellers list $0.04 to $0.50 input. Once OpenAI publishes a price, add it in a new version.
 
 ### Store and export
 

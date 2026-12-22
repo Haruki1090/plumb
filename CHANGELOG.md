@@ -12,6 +12,8 @@ All notable changes to plumb are recorded here. Versions follow Semantic Version
 - `plumb-ledger` prices `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-mythos-5-2`, `gpt-6.3-astra`, `opencode-go/deepseek-v4.1-flash-fast`,
   `opencode-go/glm-5.3-flash` and `opencode/deepseek-v4.1-flash` (Mythos from its launch, the last two from 2026-11-21 in the new version
   2026-12-22, the others from 2026-12-01). No priced row changes its cost.
+- `plumb-ledger` prices `codex-auto-review` at an estimate ($0.20 input, $0.02 cache read, $1.20 output per MTok), marked `"estimated": true` in
+  `assets/prices.json`, because OpenAI publishes no price for it. No priced row changes its cost.
 
 ## [0.41.1] - 2026-12-15
 
