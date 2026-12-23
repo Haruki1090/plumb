@@ -69,11 +69,12 @@ with tempfile.TemporaryDirectory() as d:
     assert ja("写真を変換します。", "", "--source", source)[0] == 0, ja("写真を変換します。", "", "--source", source)
     code, text = ja("写真を変換します。")
     assert code == 1 and "needs --source" in text, text
-    for bad, why in (("写真を配備します。", "J6"), ("変換を行います。", "J11"), ("画面の写真の変換の時間を測ります。", "\u306e"), ("写真を" + "変えて、" * 20 + "送ります。", "in one sentence")):
+    for bad, why in (("写真を配備します。", "J6"), ("直した版を出します。", "バージョン"), ("この決まりを守ります。", "ルール"), ("変換を行います。", "J11"), ("画面の写真の変換の時間を測ります。", "\u306e"), ("写真を" + "変えて、" * 20 + "送ります。", "in one sentence")):
         code, text = ja(bad, "", "--source", source)
         assert code == 1 and why in text, (bad, text)
-    code, text = ja("定期処理で変換します。", "", "--source", source)
-    assert code == 0, text
+    for good in ("定期処理で変換します。", "最新版を送ります。", "日程が決まり次第、送ります。", "季節の写真です。"):
+        code, text = ja(good, "", "--source", source)
+        assert code == 0, (good, text)
     code, text = ja("写真を送ります。", 'VB.put("#x", text(0, 0, "即時受付化"))', "--source", source)
     assert code == 1 and "term in no source: 即時受付化" in text, text
     code, text = ja("有効期限があります。", "", "--source", source, "--known", "有効期限")
