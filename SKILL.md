@@ -122,6 +122,7 @@ Playbooks name principles; read a named principle in full when you apply it.
 | Coordinate dependencies, parallel work, or multiple sources of truth with an execution graph | `plumb:graph` |
 | How to use plumb, which playbook fits, why it did not do something (answers and hands back a prompt; never starts the work) | `plumb:help` |
 | **Hand a branching decision back to the owner** (2+ options, and the choice changes what gets built) | `plumb:decision-brief` |
+| **Explain one task, change or incident as a page of figures** (what is wrong, how it gets fixed, where it stands) | `plumb:visual-brief` |
 
 ### What plumb has no playbook for
 

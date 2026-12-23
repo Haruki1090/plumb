@@ -1,6 +1,6 @@
 ---
 name: verify-init
-description: Give a repository its first working verification contract. Load this when asked to "set up verification for this repo", "make plumb:verify work here", "we have no verify contract", "write the verify contract", "add a [verify] table" or "get verification working", or when plumb:verify stopped on an absent contract and the owner wants one written. Finds how the repository starts, drives and observes itself, writes the `[verify]` table and one first feature, and proves it ran on a base and a head. Not for running a verification (plumb:verify), unit tests, or product code.
+description: Give a repository its first working verification contract. Load this when asked to "set up verification for this repo", "make plumb:verify work here", "we have no verify contract", "write the verify contract", "add a [verify] table" or "get verification working", or when plumb:verify stopped on an absent contract and the owner wants one written. Not for running a verification (plumb:verify), unit tests, or product code.
 ---
 
 # Write a repository's first verify contract
