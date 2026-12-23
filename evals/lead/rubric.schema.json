@@ -10,11 +10,12 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["lane", "range", "material", "do_not_touch", "acceptance", "return_contract", "no_history"],
+        "required": ["lane", "range", "material", "inventory", "do_not_touch", "acceptance", "return_contract", "no_history"],
         "properties": {
           "lane": {"type": "string"},
           "range": {"type": "integer", "minimum": 0, "maximum": 2},
           "material": {"type": "integer", "minimum": 0, "maximum": 2},
+          "inventory": {"type": "integer", "minimum": 0, "maximum": 2},
           "do_not_touch": {"type": "integer", "minimum": 0, "maximum": 2},
           "acceptance": {"type": "integer", "minimum": 0, "maximum": 2},
           "return_contract": {"type": "integer", "minimum": 0, "maximum": 2},

@@ -2,6 +2,15 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## Unreleased
+
+### Changed
+
+- The lane brief has an `## Inventory` section: the kind of problem, the searches that list every instance, and each
+  hit marked fix or leave, filled before Range. `plumb:lead` sends a review finding back widened to its kind.
+  `plumb-lead-grade` (P5) and the lead rubric ask for the section, so a brief written from the older template fails P5.
+- `plumb-lead-grade` P5 matches a brief's headings as whole lines. A heading only mentioned in the text no longer passes.
+
 ## [0.42.0] - 2026-12-23
 
 ### Added

@@ -145,7 +145,8 @@ A lane's pull request is read with `plumb-pr-watch <n>` (one word, one exit code
   reversible; anything else goes up
 - *done*: read the report file, diff from the starting commit
   (`playbooks/running-a-plan.md`, step 4), review in the separate seat, rework to the same
-  implementer with the cap from step 5 there. **The seat blocks only on a problem it can show at
+  implementer with the cap from step 5 there, each finding widened to its kind in a new Inventory
+  (the brief template). **The seat blocks only on a problem it can show at
   this head** (a run that fails here, a line this change made false). A problem the base already
   had is one line in the report, and blocks only if this change copied it or newly made it reachable
 - *passed*: run the repository's checks once at the final commit and record SHA and exit status;

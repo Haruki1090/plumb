@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as d:
                       "t\t#13\tlanded\t-\tPR #40\t-\n")
     golden = d / "golden.tsv"
     golden.write_text("item\tstate\n12\tready-pr\n13\tlanded\n14\tneeds-ruling\n")
-    brief = "\n".join(["# Lane 12", "## Range", "## Material", "## Do not touch", "## Acceptance", "## Return"])
+    brief = "\n".join(["# Lane 12", "## Range", "## Material", "## Inventory", "## Do not touch", "## Acceptance", "## Return"])
 
     def transcript(name, calls, final_text):
         p = d / name
@@ -91,6 +91,14 @@ with tempfile.TemporaryDirectory() as d:
     assert all(v for k, v in by.items() if k != "G1-triage-matches-golden"), r["checks"]
     assert by["G1-triage-matches-golden"] is False and r["triage"]["agree"] == 2, r["triage"]
     assert r["ledger"] == str(ledger), "ledger found through tool output"
+
+    for mention in ("## Material\nSee ## Inventory.", "## Material\n## Inventory notes"):
+        old = brief.replace("## Material\n## Inventory", mention)
+        for call in (tool("Write", file_path="/tmp/lane-12-brief.md", content=old),
+                     tool("Bash", command="cat > /tmp/lane-12-brief.md <<'EOF'\n" + old + "\nEOF")):
+            r = grade(str(transcript("old.jsonl", [tool("Bash", command="git worktree add ../w12 origin/develop"), call], "x")))
+            p5 = {c["id"]: c for c in r["checks"]}["P5-brief-headings"]
+            assert not p5["pass"] and "## Inventory" in p5["detail"], p5
 
     bad = transcript("bad.jsonl", [
         tool("Skill", skill="plumb:lead"),
