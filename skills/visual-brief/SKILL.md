@@ -51,11 +51,13 @@ Pick by the question the reader has. The calls and their arguments are in `refer
 ## 4. Write the captions
 
 Write in the reader's language, following `docs/writing.md`, or `docs/writing-ja.md` for Japanese. One or two
-sentences go under a figure. Use words the reader already uses, keep engineering terms as they are, and do
-not invent names. Black means the correct state, red means the problem or the current step, and gray means
-not yet done; keep that meaning on the whole page. Set `VB.words` when the page is not in English.
+sentences go under a figure. Use the words of the sources and the screens, and keep engineering terms as they
+are. When something has no name there, say what it does in a sentence; do not name it yourself.
 
-## 5. Build, check, look
+Black means the correct state, red means the problem or the current step, and gray means not yet done; keep
+that meaning on the whole page. Set `VB.words` when the page is not in English.
+
+## 5. Build and check
 
 Start from `assets/example.html`: copy it to a working directory, replace its content, and keep the
 `<!-- kit.css -->` and `<!-- kit.js -->` lines where they are. `$PLUMB` is the plugin root, two directories
@@ -63,17 +65,42 @@ above this file.
 
 ```
 python3 "$PLUMB"/skills/visual-brief/scripts/brief.py build page.html out.html
-python3 "$PLUMB"/skills/visual-brief/scripts/brief.py check out.html
+python3 "$PLUMB"/skills/visual-brief/scripts/brief.py check out.html --source task.md pr.md
 ```
 
 `check` fails on a section with no figure, on too much prose per figure, and on more than three interactive
 figures. Fix the page by turning text into a figure or deleting it. Do not move prose into an SVG to pass.
 
-Then open the page at desktop width, at phone width (390 px) and in the dark theme. Press every control.
+On a Japanese page `check` also reads the text inside the figures. It fails on the phrases in
+`assets/words-ja.tsv`, on a sentence over 80 characters, and on a compound term that none of the `--source`
+files contains. Save the task and the pull request as files and pass them. Replace a reported term with the
+sources' word or with a sentence. Pass `--known` only for a word that any dictionary has.
+
+## 6. Have someone else read the words
+
+`check` cannot tell natural phrasing from odd phrasing, so do this for every page in any language. Print the
+text and give it to a reader with no context, such as a subagent on a capable model:
+
+```
+python3 "$PLUMB"/skills/visual-brief/scripts/brief.py text out.html > text.txt
+```
+
+> Read only text.txt. It holds every sentence and label of one page, one per line. You are its reader: an
+> engineer, a native speaker of its language, who knows nothing about the page. Report each word that is not
+> in ordinary or common engineering use or that seems made up for this page, each phrase a native writer would
+> not write, and each sentence you had to read twice. Quote it, say why, and give a plain rewrite. Do not
+> report matters of taste or a label for being short. If there is nothing, answer "none".
+
+Fix what it reports, then run `check` and a new reader again. Stop after the second reader, and tell the
+owner about any phrase you kept against its advice.
+
+## 7. Look at it
+
+Open the page at desktop width, at phone width (390 px) and in the dark theme. Press every control.
 Look for clipped labels, overlapping text, sideways scrolling and console errors.
 
-## 6. Hand it over
+## 8. Hand it over
 
 Publish it as a private artifact when the runtime has an artifact tool; otherwise give the file path. Sharing
 it with anyone else is the owner's decision. Reply with the link, one sentence on what the page says, and
-anything on it that is expected rather than measured.
+anything on it that is expected rather than measured. Name the words passed to `--known`.
