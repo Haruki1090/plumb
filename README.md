@@ -71,6 +71,9 @@ Beyond the router, the 27 playbooks and the 25 principles, plumb ships these ski
   a simple choice, a standalone HTML brief when the comparison is complex or
   visual, then one question using the same option labels — instead of a wall of
   prose.
+- **`plumb:visual-brief`** — explains one task, change or incident as a single page where figures do
+  the explaining: sequence diagrams, moving flows, before-and-after sliders, layered 3D views. It ships
+  the drawing kit, and a check that fails a page with more prose than figures can carry.
 - **`plumb:doctor`** — checks whether the environment plumb's docs claim (routed
   tools, bundled agents, paths, plugin loading) actually exists on this machine.
 - **`plumb:verify-init`** — gives a repository with no `[verify]` contract its first one: finds how

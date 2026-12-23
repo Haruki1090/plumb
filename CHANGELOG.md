@@ -2,10 +2,17 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
-## Unreleased
+## [0.42.0] - 2026-12-23
 
 ### Added
 
+- `plumb:visual-brief` explains one task, change or incident as a single HTML page led by figures. It ships
+  `assets/kit.js` and `assets/kit.css` (thirteen icons, still figures, and eight interactive figures: sequence,
+  flow, before-and-after slider, what-if, timeline, states, screen walkthrough, layered 3D), an example page, and
+  `scripts/brief.py`, which builds the page into one file and fails it on a section without a figure, too much
+  prose per figure, or more than three interactive figures. On a Japanese page it also fails phrases listed in
+  `assets/words-ja.tsv`, long sentences, and compound terms that none of the page's sources contain. A reader
+  with no context then reads the text for unnatural wording. `docs/writing-ja.md` J6 names more words to avoid.
 - `plumb-doctor` asks a Rex `pane.driver` whether its server answers (`rex whoami --json`, NG when it fails), says whether the `pane.session.env` variable is set in the shell it runs in, and marks a value that is not a variable name NG.
 - `docs/role-map.md` names Rex's lane label (`rex block rename`) for `plumb:lead`, and says Rex has no alert.
   `plumb:verify-init` names a terminal block as the drive for a TUI the repository has no driver for.

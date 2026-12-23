@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Coordinates a queue of pull requests or issues end to end. Use when asked to review PRs without naming a single one ("review the PRs", "check the PRs waiting on me", "go through my review requests") or to work the owner's assigned issues ("implement my assigned issues one by one", "clear my queue", "work through my assignments"). Reads the queue from the tracker, drops what already landed, gives each item its own worktree and a visible pane, drives implement or review -> independent check -> ready PR, and reports what needs the owner. For one PR URL use plumb:pr-review; for one bug, playbooks/fixing-a-bug.md.
+description: Coordinates a queue of pull requests or issues end to end. Use when asked to review PRs without naming a single one ("review the PRs", "check the PRs waiting on me", "go through my review requests") or to work the owner's assigned issues ("implement my assigned issues one by one", "clear my queue", "work through my assignments"). Drives each item to a ready PR. For one PR URL use plumb:pr-review; for one bug, playbooks/fixing-a-bug.md.
 ---
 
 # Lead a queue

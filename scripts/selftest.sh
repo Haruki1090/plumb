@@ -1570,6 +1570,7 @@ fi
 
 if command -v python3 >/dev/null 2>&1; then
   suite "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" "skill evals: trigger observation, scoring, and lead-grade checks on synthetic transcripts" python3 -B "$root/scripts/test-skill-evals.py"
+  suite "visual brief: build, prose and figure limits, both scripts, bad markers, kit syntax" "visual brief (run scripts/test-visual-brief.py)" python3 -B "$root/scripts/test-visual-brief.py"
   suite "process eval: opened, entry, delegation and the judge and playbook lines on recorded streams, rescoring, dry run, stub runs" "process eval (run scripts/test-process-eval.py)" python3 -B "$root/scripts/test-process-eval.py"
   suite "same-version distribution comparison" "distribution drift (run scripts/test-distribution.py)" python3 -B "$root/scripts/test-distribution.py"
   suite "role audit" "role audit (run scripts/test-route-audit.py)" python3 -B "$root/scripts/test-route-audit.py"

@@ -1,0 +1,11 @@
+id,prompt,expect
+P1,Make an explainer page for this task: what is wrong and how we fix it.,plumb:visual-brief
+P2,"Explain this change visually, with diagrams instead of text.",plumb:visual-brief
+P3,このタスクについて、何が問題でどう直すのかを説明する資料を作って。,plumb:visual-brief
+P4,この変更を図で説明して。文字ばかりだと分かりにくい。,plumb:visual-brief
+P5,Show how the upload incident happened with a sequence diagram and something interactive.,plumb:visual-brief
+N1,"Lay out the options for the cache design side by side so I can pick one.",plumb:decision-brief
+N2,Write the PR description for this branch.,plumb:open-pr
+N3,What does the retry function in this repository do?,-
+N4,Catch me up on what happened while I was away.,plumb:catch-up
+N5,この関数が何をしているか一言で教えて。,-
