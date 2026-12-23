@@ -69,17 +69,31 @@ with tempfile.TemporaryDirectory() as d:
     assert ja("写真を変換します。", "", "--source", source)[0] == 0, ja("写真を変換します。", "", "--source", source)
     code, text = ja("写真を変換します。")
     assert code == 1 and "needs --source" in text, text
-    for bad, why in (("写真を配備します。", "J6"), ("直した版を出します。", "バージョン"), ("この決まりを守ります。", "ルール"), ("変換を行います。", "J11"), ("画面の写真の変換の時間を測ります。", "\u306e"), ("写真を" + "変えて、" * 20 + "送ります。", "in one sentence")):
+    for bad, why in (("写真を配備します。", "J6"), ("直した版を出します。", "バージョン"), ("この決まりを守ります。", "ルール"), ("この決まりに従います。", "ルール"), ("写真を" + "変えて、" * 10 + "\n" + "変えて、" * 10 + "送ります。", "in one sentence"), ("変換を行います。", "J11"), ("画面の写真の変換の時間を測ります。", "\u306e"), ("写真を" + "変えて、" * 20 + "送ります。", "in one sentence")):
         code, text = ja(bad, "", "--source", source)
         assert code == 1 and why in text, (bad, text)
-    for good in ("定期処理で変換します。", "最新版を送ります。", "日程が決まり次第、送ります。", "季節の写真です。"):
+    for good in ("定期処理で変換します。", "最新版を送ります。", "日程が決まり次第、送ります。", "季節の写真です。", "機器を接続します。", "Web版の写真です。", "日程が決まり、送ります。"):
         code, text = ja(good, "", "--source", source)
         assert code == 0, (good, text)
     code, text = ja("写真を送ります。", 'VB.put("#x", text(0, 0, "即時受付化"))', "--source", source)
     assert code == 1 and "term in no source: 即時受付化" in text, text
     code, text = ja("有効期限があります。", "", "--source", source, "--known", "有効期限")
-    assert code == 0 and "accepted as everyday words: 有効期限" in text, text
+    assert code == 0 and "accepted by the author: 有効期限" in text, text
     assert "即時" not in run("text", plain)[1] and "有効期限があります。" in run("text", plain)[1]
+    source.write_text("毎日、バックアップします。写真を送る。", encoding="utf-8")
+    assert ja("毎日バックアップします。", "", "--source", source)[0] == 0
+    assert ja("写真を配備します。", "", "--source", source, "--known", "配備")[0] == 0
+    plain.write_text('<html lang="zh-CN"><body><svg><text>\u7528\u6237\u53ef\u4ee5\u4e0a\u4f20\u7167\u7247\u3002</text></svg></body></html>', encoding="utf-8")
+    assert run("check", plain)[0] == 0, run("check", plain)
+    plain.write_text('<html lang="ja"><body><svg><text>AWS Lambda / Amazon CloudFront に配備。</text></svg></body></html>', encoding="utf-8")
+    assert "J6" in run("check", plain)[1]
+    code, text = ja("写真", 'const a = /["\']/; // "配備"\n/* "版" */ VB.text(0, 25, `${ok ? "変換" : "待機"}中`, { at: "middle" })', "--source", source)
+    assert code == 0, text
+    text = run("text", plain)[1].split("\n")
+    assert {"変換", "待機", "中"} <= set(text) and "middle" not in text and "配備" not in text, text
+    text = run("text", out)[1].split("\n")
+    assert {"Send photo", "Waits 8 s", "API", "Before", "Worker"} <= set(text), text
+    assert not {"middle", "server", "#flow", "var(--red)", "M190 78H284"} & set(text), text
     for row in (skill / "assets" / "words-ja.tsv").read_text(encoding="utf-8").splitlines():
         assert len(row.split("\t")) == 3 and re.compile(row.split("\t")[0]), row
 

@@ -71,10 +71,11 @@ python3 "$PLUMB"/skills/visual-brief/scripts/brief.py check out.html --source ta
 `check` fails on a section with no figure, on too much prose per figure, and on more than three interactive
 figures. Fix the page by turning text into a figure or deleting it. Do not move prose into an SVG to pass.
 
-On a Japanese page `check` also reads the text inside the figures. It fails on the phrases in
+On a Japanese page (`lang="ja"`) `check` also reads the text inside the figures. It fails on the phrases in
 `assets/words-ja.tsv`, on a sentence over 80 characters, and on a compound term that none of the `--source`
 files contains. Save the task and the pull request as files and pass them. Replace a reported term with the
-sources' word or with a sentence. Pass `--known` only for a word that any dictionary has.
+sources' word or with a sentence. Pass `--known` only for a word that any dictionary has, or
+for a listed phrase quoted from a screen.
 
 ## 6. Have someone else read the words
 
