@@ -2,7 +2,7 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
-## Unreleased
+## [0.43.0] - 2026-12-23
 
 ### Changed
 
