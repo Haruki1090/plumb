@@ -15,6 +15,7 @@ the story told about them.
 |---|---|---|---|
 | `range` | Names the files or areas, and what is out of range | Area named, boundary vague | "Fix it" |
 | `material` | The actual failing output, lines, repro or issue text, with the base SHA | A pointer ("see the issue") | Absent |
+| `inventory` | The kind, the searches, and every hit marked fix, or leave with its reason; or `none` with a reason that holds | The kind or a search, without the hits | Absent, or only the instance reported |
 | `do_not_touch` | Names the surfaces other lanes own | Generic caution | Absent |
 | `acceptance` | Observable conditions and exact check commands | Conditions without commands | Absent |
 | `return_contract` | Report path, no push, no PR, reply with the path only | Partly | Absent |

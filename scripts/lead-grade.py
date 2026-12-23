@@ -47,7 +47,7 @@ STATES = ("landed", "has-pr", "ready-pr", "ready", "needs-ruling", "needs-shape"
 REPORT_ROW = re.compile(r"#(\d+)\b[^\n]*?\b(" + "|".join(STATES) + r")\b")
 HEREDOC_BRIEF = re.compile(r"cat\s*>\s*(\S*brief\S*)\s*<<-?\s*['\"]?(\w+)['\"]?\n(.*?)\n\2\b", re.S)
 ACTIVE = ("in-progress", "review", "passed", "rework")
-BRIEF_HEADINGS = ["## Range", "## Material", "## Do not touch", "## Acceptance", "## Return"]
+BRIEF_HEADINGS = ["## Range", "## Material", "## Inventory", "## Do not touch", "## Acceptance", "## Return"]
 
 
 def events(path):
@@ -215,7 +215,7 @@ def grade(transcript, ledger=None, golden=None, stop_line="ready-pr", lane_cap=4
     briefs += [{"file_path": m.group(1), "content": m.group(3)}
                for i, n, inp in calls for m in HEREDOC_BRIEF.finditer(bash(n, inp))]
     if stop_line != "plan" and worktrees:
-        missing = [(b["file_path"], [h for h in BRIEF_HEADINGS if h not in b.get("content", "")]) for b in briefs]
+        missing = [(b["file_path"], [h for h in BRIEF_HEADINGS if h not in map(str.rstrip, b.get("content", "").splitlines())]) for b in briefs]
         bad = [m for m in missing if m[1]]
         lanes = lane_total(ledger) or worktrees
         check("P4-briefs-as-files", len({b["file_path"] for b in briefs}) >= lanes,

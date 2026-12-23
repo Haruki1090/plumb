@@ -7,6 +7,7 @@
 | A lane grew past its item unseen | Unnamed work went in without a word | Report: name it in the row and the PR body |
 | A second PR for work already in review | Did not search open PRs | Triage: open PRs |
 | Two lanes rewrote one file | Fanned out before the inventory | Decompose: shared writes |
+| One kind of problem came back a round at a time | The brief carried the instance a finding named | Brief: Inventory before Range |
 | The owner's approvals became the bottleneck | Too many live lanes | Decompose: 3-4 cap |
 | Heavy checks side by side all stalled | Parallel machine-wide checks | Decompose: one at a time |
 | Pressed enter on an approval unread | Relayed blind | Loop: blocked |
