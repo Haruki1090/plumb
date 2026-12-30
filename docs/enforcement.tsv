@@ -83,6 +83,7 @@ Two writers never work on the same thing at once.	playbooks/fan-out.md#Fan indep
 A gap in a handed-out job is recorded as a gap and never counted as a pass.	playbooks/fan-out.md#4. Look at what comes back	prose	-
 A delegated task never loosens a check, asks a question or pushes outside the machine.	docs/worker-rules.md#The bar	prose	-
 What a machine can enforce is written as a tool to build, never as prose.	skills/reflect/SKILL.md#Route by layer	prose	-
+A cause is closed only with a guard from the first three rungs that failed before the fix.	skills/root-fix/SKILL.md#4. Repro, design, guard, fix	prose	-
 A repository's CI rule is proposed and never landed by the agent that found the failure.	skills/failure-to-rule/SKILL.md#Boundaries	prose	-
 A catch-up report is read-only and treats a lane's self-report as a claim until it is matched to a commit.	skills/catch-up/SKILL.md#Boundaries	prose	-
 A thread's state is set from git or the forge, never from what a transcript said.	skills/recall/SKILL.md#One state per thread	prose	-

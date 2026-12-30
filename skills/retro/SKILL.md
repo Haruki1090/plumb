@@ -1,6 +1,6 @@
 ---
 name: retro
-description: The weekly look back over agent work in one repository - which landed changes were fixed later, what the work cost on which models, and which failures happened - ending in at most three changes, each with its owning layer and the number that will show whether it worked. Use when asked for "the weekly retro", "look back at last week", "how did the agents do", "what did this week cost" or "what should we change in how we work". Not for one failure (plumb:failure-to-rule) or one pull request (plumb:pr-review).
+description: The weekly look back over agent work in one repository (rework, cost, failures, and at most three changes). Use when asked for "the weekly retro", "look back at last week", "how did the agents do", "what did this week cost" or "what should we change in how we work". Not for one failure (plumb:failure-to-rule) or one pull request (plumb:pr-review).
 ---
 
 # The weekly retro
@@ -105,6 +105,9 @@ for a CI rule, that it reaches everyone and is the repository owners' call. Run 
 `playbooks/hillclimb.md` or `playbooks/evaluating-an-agent.md` and log the decision with
 `plumb-decision-log`; this skill does not grow its own experiments. Working a failure out in detail
 is `plumb:failure-to-rule`.
+
+Read the period's cause records (`plumb:root-fix`, step 5) where the repository keeps them: a cause that
+returned after its guard landed, or a procedure misfit on two records, comes before a new proposal.
 
 Prefer a proposal that moves a correction from a sentence to a check (an API change, a CI rule, a
 hook or a script). When a sentence is the only option, say why.

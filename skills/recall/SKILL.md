@@ -1,6 +1,6 @@
 ---
 name: recall
-description: Rebuild the context of a topic that spans several sessions - what was done, where each piece stands now, what is still open, and what to do next. Use when asked "what did we do on X last week", "remind me where X stands", "pull together everything about X", "what's the history of X", or in Japanese "X wo senshu nani shita ka", "X no genjo wo omoidashite", "X ni kansuru koto wo zenbu matomete". Read-only. Not for continuing one interrupted session (playbooks/session-pickup.md) or what happened since the owner's last message (plumb:catch-up).
+description: Rebuild a topic that spans several sessions. Use when asked "what did we do on X last week", "remind me where X stands", "pull together everything about X", "what's the history of X", or in Japanese "X wo senshu nani shita ka", "X no genjo wo omoidashite", "X ni kansuru koto wo zenbu matomete". Read-only. Not for continuing one interrupted session (playbooks/session-pickup.md) or what happened since the owner's last message (plumb:catch-up).
 ---
 
 # Recall a topic across sessions

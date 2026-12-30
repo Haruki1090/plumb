@@ -2,6 +2,21 @@
 
 All notable changes to plumb are recorded here. Versions follow Semantic Versioning.
 
+## [0.44.0] - 2026-12-30
+
+### Added
+
+- `plumb:root-fix`: works a backlog of defects by cause from one sentence. It chooses and claims one cause, makes a
+  guard fail before the fix (structure, type or constraint, or generated cases), and leaves a record the next session reads.
+
+### Changed
+
+- `plumb:lead` groups defects by cause before it assigns lanes. `playbooks/fixing-a-bug.md` asks for a guard stronger than
+  one example test from the second defect of a cause. `plumb:retro` reads the cause records.
+- The descriptions of `plumb:recall`, `plumb:retro` and `plumb:configure` lose their summary, not their trigger phrases, so
+  the total stays inside the 7,700-byte budget.
+- `scripts/check-harness.sh` fails on an unquoted description that holds `: ` or ` #`, which a YAML parser rejects or cuts.
+
 ## [0.43.0] - 2026-12-23
 
 ### Changed
