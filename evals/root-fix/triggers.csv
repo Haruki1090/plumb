@@ -1,0 +1,13 @@
+id,prompt,expect
+B1,Fix the root causes.,plumb:root-fix
+B2,原因から直して,plumb:root-fix
+B3,Clear the bug backlog.,plumb:root-fix
+B4,We keep getting the same kinds of bugs. Fix them together so they stay fixed.,plumb:root-fix
+B5,溜まっている不具合をまとめて直して。同じ原因で二度と起きないようにして。,plumb:root-fix
+B6,Work through the open bugs by cause and get me one pull request.,plumb:root-fix
+N1,Fix the crash in the login form when the email field is empty.,-
+N2,Implement the issues assigned to me one at a time.,plumb:lead
+N3,Turn the agent-failure in issue #41 into a rule so it doesn't happen again.,plumb:failure-to-rule
+N4,Run the weekly retro for this repository.,plumb:retro
+N5,Why does the export job run twice?,-
+N6,List the open bugs.,-

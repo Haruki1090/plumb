@@ -71,6 +71,7 @@ Playbooks name principles; read a named principle in full when you apply it.
 | Job | Playbook |
 |---|---|
 | **Work a queue as the coordinator** (review the open PRs; implement the assigned issues one by one) | `plumb:lead` |
+| **Clear a backlog of defects by cause** (one sentence from the owner; one cause, one pull request, a guard that stops its return) | `plumb:root-fix` |
 | Keep it running overnight; run until it is done | `playbooks/autonomous-run.md` |
 | Come back to a run that kept going: what changed, every decision waiting on the owner, what moves without them (read-only) | `plumb:catch-up` |
 | Rebuild a topic that spans several sessions, each thread's state checked against git and the forge (read-only) | `plumb:recall` |

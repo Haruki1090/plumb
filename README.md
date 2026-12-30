@@ -238,6 +238,10 @@ the container is reclaimed. The lines, and the container facts behind them, are 
 
 ### The improvement loop
 
+`plumb:root-fix` works a backlog of defects by cause: it groups the open items, checks the cause in the
+code, puts in a guard that fails before the fix, and closes the group with one pull request. Its record
+is what the next session and `plumb:retro` read first.
+
 An agent failure is recorded the same way everywhere: an `agent-failure` issue or pull request with
 one small block naming its code, kind, owning layer, evidence and origin
 ([`docs/failure-taxonomy.md`](docs/failure-taxonomy.md)). `plumb:retro` reads a week of the ledger,

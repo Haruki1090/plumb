@@ -53,6 +53,11 @@ Lands on `plumb:catch-up`. You get four parts: what changed, every decision wait
 
 Lands on `plumb:failure-to-rule`. You get what happened, why the agent did not notice, the same pattern found elsewhere, the layer that should stop it, the measurement and a drafted change. A rule for your CI is proposed and never landed.
 
+### 10b. Clear a bug backlog by cause
+> Fix the root causes.
+
+Lands on `plumb:root-fix`. You get one cause in three lines, then one ready pull request that closes every item it explains, with a guard (structure, a type or constraint, or generated cases) that failed before the fix. Start several sessions with the same sentence to work several causes; each claims its own.
+
 ### 11. The weekly look back
 > Run the weekly retro for last week.
 

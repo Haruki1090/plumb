@@ -502,6 +502,8 @@ def one_line(value, follows):
         if len(value) < 2 or value[-1] != q or q in value[1:-1] or "\\" in value:
             return None
         return value[1:-1]
+    if ": " in value or " #" in value:
+        return None
     return value
 files = errors = total = 0
 rows = []

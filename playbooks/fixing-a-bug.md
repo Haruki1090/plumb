@@ -97,6 +97,8 @@ The moment it is fixed, think about the next one (**principle-encode-lessons-in-
   it at the entrance (**principle-boundary-discipline**: guards concentrate at the boundary.
   Scattering checks along the whole path is the inverse of that principle, and afterwards nobody can
   remove them)
+- **The second defect from one cause needs more than its own example test.** Take a guard from the first
+  three rungs in `plumb:root-fix`, step 4. Several open defects at once: start there
 - **Do not settle for "people will be careful".** If you have written the same warning twice, that is
   a missing check
 

@@ -1,6 +1,6 @@
 ---
 name: configure
-description: Walk the owner through plumb's per-machine configuration file, asking only for what cannot be detected, and write it after showing the diff. Use when asked to "set up plumb", "configure plumb", "which models should plumb use" or "plumb setup for this machine". Not the optional sidecar install for the other runtime (plumb:setup) and not a health check (plumb:doctor).
+description: Write plumb's per-machine configuration file with the owner. Use when asked to "set up plumb", "configure plumb", "which models should plumb use" or "plumb setup for this machine". Not the optional sidecar install for the other runtime (plumb:setup) and not a health check (plumb:doctor).
 ---
 
 # Configure plumb on this machine

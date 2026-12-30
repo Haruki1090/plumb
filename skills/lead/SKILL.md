@@ -122,7 +122,8 @@ Every other item gets exactly one state:
 
 Ask only the rulings that block the first lanes, in one batch.
 
-**3 Decompose.** Dependencies, parallel work, or several sources of truth that need coordination
+**3 Decompose.** Items that are defects are grouped by cause first, leaving out items a claimed cause
+record holds, and each cause is claimed with its own record (`plumb:root-fix`, step 2): one cause = one lane, its brief's Acceptance names the guard from step 4 there, and an ungrouped defect stays a lane of its own. Dependencies, parallel work, or several sources of truth that need coordination
 (`plumb:graph`) -> draw the graph; otherwise a lane list. One lane = one item (or one bundle sharing a source of truth) = one branch = one worktree.
 Inventory shared writes first (`playbooks/fan-out.md`, step 1): same file, migration numbering,
 lockfile, generated contracts -> bundle or serialize. **At most 3-4 live lanes.** Checks that take
